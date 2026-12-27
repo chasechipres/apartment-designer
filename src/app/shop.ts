@@ -8,7 +8,7 @@ import { alone } from '../scene/apartment.ts';
 import type { StyleId } from '../scene/styles.ts';
 import { searcher, trouble } from '../shop/claude.ts';
 import { replace, troubles } from '../shop/fit.ts';
-import { amazonSearch, coat, matches, question, sized, unsaid, type Found, type Shops } from '../shop/links.ts';
+import { coat, matches, question, shopSearch, sized, unsaid, type Found, type Shops } from '../shop/links.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = (tag: string, text = '', name = '') => { const e = document.createElement(tag); e.textContent = text; if (name) e.className = name; return e; };
@@ -25,7 +25,7 @@ export class Shop {
     this.room = room; this.view = view; this.shops = shops; this.first = room.home.layout;
     this.find.onclick = () => void this.run();
     this.row.addEventListener('keydown', e => { const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key], all = [...this.row.querySelectorAll('button')], i = all.indexOf(document.activeElement as HTMLButtonElement); if (step && i >= 0) { e.preventDefault(); all[i + step]?.focus(); all[i + step]?.scrollIntoView({ inline: 'center', block: 'nearest' }); } });
-    void searcher().then(s => { this.search = s; $('shops').hidden = !s; this.draw(); });
+    void searcher().then(s => { this.search = s; this.draw(); });
   }
   private get key() { return `${this.index} ${this.style} ${this.shops}`; }
   use(shops: Shops) { this.shops = shops; this.halt(); this.draw(); }
@@ -37,7 +37,7 @@ export class Shop {
     if (this.index === null) return;
     const drawn = this.first[this.index]!.piece, answer = this.kept.get(this.key), chosen = this.tried.get(this.index), pick = answer?.results.find(r => r.found.url === chosen), now = this.room.home.layout[this.index]!.piece;
     $('name').textContent = drawn.name; $('size').textContent = size(now) + (pick && unsaid(drawn, pick.found).length ? ' (not all listed)' : '');
-    this.find.hidden = !this.search; this.own.hidden = Boolean(this.search) && !answer; this.own.href = amazonSearch(drawn, this.style); this.own.textContent = this.search ? 'Search Amazon myself' : 'Search Amazon';
+    this.find.hidden = !this.search; this.own.hidden = Boolean(this.search) && !answer; this.own.href = shopSearch(drawn, this.style, this.shops); const where = this.shops === 'amazon' ? 'Search Amazon' : 'Search all shops'; this.own.textContent = this.search ? `${where} myself` : where;
     this.own.classList.toggle('main', !this.search);
     this.find.textContent = this.running ? 'Stop' : answer ? 'Search again' : this.shops === 'amazon' ? 'Find on Amazon' : 'Find in shops'; this.find.classList.toggle('main', !answer && !this.running);
     this.row.hidden = !answer?.results.length; this.buy.hidden = !pick;

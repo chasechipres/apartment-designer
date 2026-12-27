@@ -1,10 +1,11 @@
 # apartment-designer
 
-Give it a floor plan and get back a furnished, decorated apartment in 3D: what fits, what blocks a door, what it costs, and where to
-buy each piece. Save several apartments and compare them.
+Walk through a furnished living room in 3D, change its style, tap a piece, and find real ones like it to buy that fit the room.
 
-It's early. You can walk through one furnished example, change its style, tap a piece and look for real ones to buy. Your own floor
-plan, colors, a budget and saved apartments come next.
+![A living room in 3D in the afternoon sun: a beige sofa, an oval oak table, a paper lamp and an armchair on a ribbed rug](docs/room.webp)
+
+It's early, and it's one room on purpose. Colors and a budget come next. Once this room works well, it grows to whole apartments, from
+their floor plan.
 
 ## What works now
 
@@ -12,7 +13,7 @@ plan, colors, a budget and saved apartments come next.
 - **Three styles:** Japandi, mid-century and Scandinavian change the colors, the picture on the wall and the light that bounces off them.
 - **Tap a piece and find ones to buy.** On the Claude page, Claude searches the web for products like the drawn one: same kind, shape,
   color and material, and close in size. What looks different is left out, and the panel says how many. Each match has its price and size
-  if the listing gave them. Everywhere else there's a link that opens Amazon's own search.
+  if the listing gave them. The demo opens a shop's own search instead.
 - **Try it in the room.** Tap a match and it takes the drawn piece's place at its listed size and color, and the light round it is measured
   again. The small pictures are drawn the same way. They aren't the shop's photos, which can't load inside a Claude page.
 - **Does it fit?** Each match is checked in its spot: walls, other furniture, doors, chairs, 30 inches to walk past, and getting it in
@@ -21,9 +22,8 @@ plan, colors, a budget and saved apartments come next.
 
 ## What's next
 
-- **Rooms to scale** from your floor plan and one length you know.
-- **Colors and budget** you can set, like a palette and $3,000.
-- **Saved apartments,** and a second view from above.
+- **Colors and a budget** for this room, like a palette and $3,000.
+- **More rooms,** then a whole apartment from its floor plan and one length you know, and saved apartments.
 
 ## Two versions, one file
 
@@ -31,12 +31,15 @@ plan, colors, a budget and saved apartments come next.
 
 | | Demo page | Claude page |
 | --- | --- | --- |
-| Where | GitHub Pages, once this repository is public | [A page inside Claude](https://claude.ai/artifact/EDEtEeDN8fmFXZS6FXjPkv), private for now |
+| Where | GitHub Pages, once it's turned on | [A page inside Claude](https://claude.ai/artifact/EDEtEeDN8fmFXZS6FXjPkv), private for now |
 | Sign-in | None | Claude |
-| Finding things to buy | A link to Amazon's search | Claude searches the web, on the visitor's own plan |
+| Finding things to buy | A link to Amazon's search or Google Shopping, and one to the Claude page | Claude searches the web, on the visitor's own plan |
 
 Claude's web search only runs for people in the page owner's organization, so anyone else who opens a shared Claude page gets the
-Amazon search link too.
+shop search link too.
+
+The demo goes out by itself: every push to `main` runs the tests and publishes the page, once Pages is on (Settings > Pages > Source:
+GitHub Actions). Until then that workflow skips itself.
 
 A merge that changes what visitors see also updates the Claude page, at the same link and with the same sharing. To catch an old one,
 every build has a short name. The page shows it in Settings, and `page.json` says which one it should be:
@@ -76,7 +79,7 @@ npm test
 - **From the plan** (`src/scene/`): walls, windows, doors and furniture are built from their real sizes, with no downloaded models.
   Textures, pictures and the trees outside are drawn by `npm run textures`.
 - **Soft light, measured once** (`src/light/`): `npm run bake` sends rays from every corner of every surface, for the sky in the windows,
-  the lamps and four bounces, in each style. It takes about a minute and a half. `npm run bake -- --quick` is rougher and takes 15
+  the lamps and four bounces, in each style. It takes about a minute. `npm run bake -- --quick` is rougher and takes 15
   seconds. Run it again after changing the plan, the furniture or the colors. When you try a product, the page measures the light round it
   itself, in the background (`measure.ts`).
 - **The sun, live** (`src/app/view.ts`): a real shadow, plus one reflection of the room. When you stand still, the page adds up 48
@@ -89,11 +92,10 @@ npm test
 | File | What it does |
 | --- | --- |
 | `scale.ts` | Turns one length you know into the scale of the whole picture, and reads lengths as people type them |
-| `draft.ts`, `furnish.ts` | Turn a rough plan into straight rooms, and furnish them. Not in the app yet |
 | `checks.ts` | Finds what's wrong: pieces that overlap or stick out, doors that can't open, chairs that can't pull out |
 | `path.ts` | Where a person can stand, and the way round the furniture |
 | `pieces.ts` | The furniture and its sizes, and putting a piece against a wall |
-| `examples.ts` | Three invented apartments, furnished |
+| `examples.ts` | The living room, and three invented apartments that the tests use |
 
 - **A door** is tried at every half degree until something stops it, so the answer is "opens 41 degrees", not only "blocked".
 - **A chair** needs 30 inches behind the table to pull out. That, and 30 inches for a path, are rules of thumb and not code requirements.
@@ -117,5 +119,5 @@ steps and what each git hook refuses, and [CLAUDE.md](CLAUDE.md) has the rules C
 ## Other people's work in here
 
 [three.js](https://github.com/mrdoob/three.js) and [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) are under the MIT
-license. The [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) typeface is under the SIL Open Font License. The coding
+license. The [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) typeface is under the SIL Open Font License. The built page carries all three licenses at its end. The coding
 style in `.claude/ponytail.md` is a copy from [dev-setup](https://github.com/chasechipres/dev-setup), under its own MIT license.

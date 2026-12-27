@@ -1,7 +1,6 @@
 // Walls, floor, ceiling, windows and the built-in pieces, straight from the plan. Only faces that a room can see are made.
 import * as THREE from 'three';
-import { outdoors } from '../plan/draft.ts';
-import type { Apartment, Fixed, Rect } from '../plan/types.ts';
+import type { Apartment, Door, Fixed, Rect, Wall } from '../plan/types.ts';
 import { fbm } from './noise.ts';
 import { box, geometry, rod, solid, turned } from './shapes.ts';
 import type { MaterialName } from './styles.ts';
@@ -40,6 +39,11 @@ class Faces { // flat faces cut into a grid, all with one material
     }
   }
   mesh(m: MaterialName) { return solid(geometry(this.position, this.uv, this.index, this.normal), m); }
+}
+/** Which side of a window is outdoors: -1 for left or up, 1 for right or down. */
+export function outdoors(a: Apartment, w: Rect): -1 | 1 {
+  const x = w.x + w.w / 2, y = w.y + w.h / 2, up = w.w < w.h;
+  return a.rooms.some(({ rect: r }) => up ? Math.abs(r.x - w.x - w.w) < 1 && y > r.y && y < r.y + r.h : Math.abs(r.y - w.y - w.h) < 1 && x > r.x && x < r.x + r.w) ? -1 : 1;
 }
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -87,6 +91,7 @@ export function shell(a: Apartment): THREE.Group {
     const leaf = box(d.width - .6, 79, 1.5, 'trim', d.hinge[0] + dir[0] * d.width / 2, .3, d.hinge[1] + dir[1] * d.width / 2, { r: .1, step: 8 });
     leaf.rotation.y = -Math.atan2(dir[1], dir[0]);
     group.add(leaf);
+    if (d.entry) group.add(frontDoor(d));
   }
   return group;
 }
@@ -121,13 +126,33 @@ function windowFrame(w: Rect, out: -1 | 1): THREE.Group {
   return g;
 }
 
+/** What makes the way in look like a door from the inside: panels, a handle, a frame round it, and something dark behind the gaps. */
+function frontDoor(d: Door): THREE.Group {
+  const g = new THREE.Group(), w = d.width, look = { r: .12, step: 8 };
+  g.add(box(w, DOOR, .4, 'dark', w / 2, 0, -1.6, look));
+  for (const [low, h] of [[8, 26], [41, 32]] as const) g.add(box(w - 11, h, .5, 'trim', w / 2, low, .85, { r: .24, step: 8 }));
+  g.add(box(3, DOOR + 3, 1, 'trim', -1.5, 0, .5, look), box(3, DOOR + 3, 1, 'trim', w + 1.5, 0, .5, look), box(w + 6, 3, 1, 'trim', w / 2, DOOR, .5, look));
+  g.add(rod([w - 3, 38, .7], [w - 3, 38, 2.4], .45, 'metal'), rod([w - 3, 38, 2.4], [w - 7.5, 38, 2.4], .38, 'metal'), box(1.6, 1.6, .5, 'metal', w - 3, 44, .85, { r: .2 }));
+  // drawn from the hinge along x, looking into the room along z. A door hung the other way is the same in a mirror
+  g.applyMatrix4(new THREE.Matrix4().makeBasis(V(d.closed[0], 0, d.closed[1]), V(0, 1, 0), V(d.open[0], 0, d.open[1])).setPosition(d.hinge[0], 0, d.hinge[1]));
+  return g;
+}
+const TURN: Record<Wall, number> = { top: 0, left: Math.PI / 2, bottom: Math.PI, right: -Math.PI / 2 };
 function builtIn({ kind, rect: r, back = 'left' }: Fixed): THREE.Object3D[] {
   const at = (m: MaterialName, h: number, low = 0, inset = 0) => box(r.w - inset, h, r.h - inset, m, r.x + r.w / 2, low, r.y + r.h / 2, { r: .2, size: 30 });
+  const w = back === 'left' || back === 'right' ? r.h : r.w, d = back === 'left' || back === 'right' ? r.w : r.h, look = { r: .15, size: 30 };
+  /** Built with its back at -z, then turned to its wall. */
+  const facing = (...parts: THREE.Object3D[]) => { const g = new THREE.Group().add(...parts); g.position.set(r.x + r.w / 2, 0, r.y + r.h / 2); g.rotation.y = TURN[back]; return [g]; };
+  const bar = (long: number, y: number, z: number, x = 0) => box(long, .5, .5, 'metal', x, y, z + 1, { r: .2 });
   switch (kind) {
-    case 'counter': return [at('wood', 31, 3.6, 1), at('counter', 1.4, 34.6)];
-    case 'fridge': return [at('white', 68, .5, .6)];
-    case 'range': return [at('steel', 35.4, .4, .4), at('dark', .5, 36, 2)];
-    case 'sink': return [at('steel', .3, 36.1)];
+    case 'counter': {
+      const n = Math.max(1, Math.round(w / 19)), one = w / n;
+      return facing(box(w - .4, 31, d - 2, 'dark', 0, 3.6, -.9, look), box(w - 1, 3.6, d - 4, 'dark', 0, 0, -2, look), box(w, 1.4, d + .6, 'counter', 0, 34.6, .3, look),
+        ...Array.from({ length: n }, (_, i) => (i + .5) * one - w / 2).flatMap(x => [box(one - .3, 7, .8, 'wood', x, 27.3, d / 2 - .5, look), box(one - .3, 22.6, .8, 'wood', x, 4.4, d / 2 - .5, look), bar(5, 32.4, d / 2 - .1, x), bar(5, 24.6, d / 2 - .1, x)]));
+    }
+    case 'fridge': return facing(box(w - .8, 68, d - 2.4, 'white', 0, .5, -1.2, look), box(w - .8, 22, 2.2, 'white', 0, 1.5, d / 2 - 1.1, { r: .4 }), box(w - .8, 44.6, 2.2, 'white', 0, 23.9, d / 2 - 1.1, { r: .4 }), box(.7, 18, .8, 'steel', w / 2 - 3, 28, d / 2 + .9, { r: .25 }), box(18, .7, .8, 'steel', 0, 21, d / 2 + .9, { r: .25 }));
+    case 'range': return facing(box(w, 35.9, d + 1.2, 'steel', 0, .3, .8, look), box(w - 1, .5, d - 2, 'dark', 0, 36.2, 0, { r: .1 }), box(w - 6, 13, .3, 'screen', 0, 11, d / 2 + 1.4, { r: .1 }), box(w - 5, .8, .8, 'steel', 0, 27, d / 2 + 2.7, { r: .3 }), ...[-9, -4.5, 0, 4.5, 9].map(x => rod([x, 32, d / 2 + 1.3], [x, 32, d / 2 + 2.4], .75, 'dark')), box(w, 2.4, 19, 'trim', 0, 62, 9.5 - d / 2, look), box(12, CEILING - 64.4, 11, 'trim', 0, 64.4, 5.5 - d / 2, look));
+    case 'sink': return facing(box(w, .3, d, 'steel', 0, 36.1, 0, { r: .1 }), box(w - 2.4, .1, d - 2.4, 'dark', 0, 36.36, 0, { r: .04 }), rod([0, 36, -d / 2 - .6], [0, 48, -d / 2 - .6], .45, 'metal'), rod([0, 48, -d / 2 - .8], [0, 48, -d / 2 + 7], .4, 'metal'), rod([0, 48.2, -d / 2 + 6.8], [0, 46, -d / 2 + 6.8], .4, 'metal'));
     case 'tub': return [at('white', 19), at('tile', .4, 18.8, 7)];
     case 'vanity': return [at('wood', 30, 2), at('counter', 1.6, 32)];
     case 'washer': return [at('white', 38, .4, 1)];

@@ -30,7 +30,8 @@ export function words(p: Piece, style: StyleId): string {
   const tall = ['lamp', 'plant', 'bookcase'].includes(p.kind);
   return [COLORS[style].word, colorOf(p, style).replace(/ (or|and) .*/, ''), p.shape && p.shape !== 'rectangular' ? p.shape : '', LOOKS[p.kind].is, p.kind === 'rug' ? `${Math.round(Math.min(p.w, p.d) / 12)}x${Math.round(Math.max(p.w, p.d) / 12)}` : `${tall ? p.h : p.w} inch`].filter(Boolean).join(' ');
 }
-export const amazonSearch = (p: Piece, style: StyleId) => `https://www.amazon.com/s?${new URLSearchParams({ k: words(p, style) })}`;
+/** A shop's own search, for when Claude isn't here to look. */
+export const shopSearch = (p: Piece, style: StyleId, shops: Shops) => shops === 'amazon' ? `https://www.amazon.com/s?${new URLSearchParams({ k: words(p, style) })}` : `https://www.google.com/search?${new URLSearchParams({ udm: '28', q: words(p, style) })}`; // 28 is its shopping tab
 
 export function question(p: Piece, style: StyleId, shops: Shops): string {
   const l = LOOKS[p.kind];

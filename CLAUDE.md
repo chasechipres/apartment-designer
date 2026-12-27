@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-apartment-designer: furnish and decorate an apartment in 3D from its floor plan. TypeScript and three.js on WebGPU, built with Vite.
+apartment-designer: furnish and decorate a room in 3D, with real products that fit it. One room for now, whole apartments from a floor plan later. TypeScript and three.js on WebGPU, built with Vite.
 One codebase and one built file. On its own it's the demo page, with no sign-in and no AI. Published as a Claude page, each visitor's
 own Claude plan does the AI work. See README.md for setup.
 
@@ -41,6 +41,7 @@ own Claude plan does the AI work. See README.md for setup.
 The demo and the Claude page are the same built file, never two copies. `page.json` holds the page's link and the build it should show,
 and `npm test` fails when that's behind the code.
 
+- The demo publishes itself: `.github/workflows/pages.yml` runs on every push to `main`, once Pages is turned on.
 - **Every merge that changes what visitors see also updates the Claude page**, in the same sitting: run `npm run page` on
   `main`, publish `dist/index.html` to the page in `page.json`, read the live page back and run `npm run page:check <its build>`.
 - **Same link, same sharing.** Publish a new version of the existing page. Never make a second one, and never change who can open it.

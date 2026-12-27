@@ -2,9 +2,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Apartment, Placed } from '../plan/types.ts';
-import { outdoors } from '../plan/draft.ts';
 import { furniture } from './furniture.ts';
-import { dressed, picture, shell } from './shell.ts';
+import { dressed, outdoors, picture, shell } from './shell.ts';
 import type { MaterialName } from './styles.ts';
 
 /** One mesh: everything with the same material in one piece of furniture, or in the room when `piece` is null. */

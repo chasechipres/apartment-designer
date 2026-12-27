@@ -3,17 +3,19 @@
 <head>
 <meta charset="utf-8">
 <title>Apartment designer</title>
-<meta name="claude:search" content="A furnished one-bedroom apartment in 3D that you walk through. Drag to look, tap the floor to walk, tap a piece of furniture to see its size, and switch the decor between Japandi, mid-century and Scandinavian. Early version of an app that furnishes an apartment from its floor plan.">
+<meta name="claude:search" content="A furnished living room in 3D that you walk through. Drag to look, tap the floor to walk, tap a piece of furniture to find real ones like it and try them in the room, and switch the decor between Japandi, mid-century and Scandinavian.">
+<meta name="description" content="Walk through a furnished living room in 3D, change its style, and find where to buy each piece.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/src/app/style.css">
 </head>
 <body>
 <canvas id="room" tabindex="0" role="application" aria-label="The living room in 3D. Arrow keys or W A S D to move, drag to look around."></canvas>
 <div id="wait"><p id="opening">Opening the room</p><p id="trouble" role="alert"></p></div>
-<div class="panel" id="title"><div><h1>Corner one-bed</h1><p id="status">Starting</p></div><button id="gear" type="button" aria-label="Settings" aria-expanded="false" aria-controls="settings"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></svg></button></div>
+<div class="panel" id="title"><div><h1>Living room</h1><p id="status">Starting</p></div><button id="gear" type="button" aria-label="Settings" aria-expanded="false" aria-controls="settings"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></svg></button></div>
 <section class="panel" id="settings" aria-labelledby="settings-name" hidden>
 <h2 id="settings-name">Settings</h2>
 <fieldset id="shops"><legend>Find furniture at</legend><label><input type="radio" id="shops-amazon" name="shops" value="amazon"> Amazon only</label><label><input type="radio" id="shops-any" name="shops" value="any"> Any shop</label></fieldset>
+<p class="try" hidden>This is the demo. <a class="page" target="_blank" rel="noopener noreferrer">Try it with Claude</a> to look for real furniture, where web search is on.</p>
 <p>Build <span id="build"></span></p>
 <button id="done" type="button">Done</button>
 </section>
@@ -22,6 +24,7 @@
 <ul id="row" aria-label="Products like it" hidden></ul>
 <div id="acts"><a id="buy" class="main" target="_blank" rel="noopener noreferrer" hidden></a><button id="find" type="button" hidden></button><a id="own" target="_blank" rel="noopener noreferrer"></a></div>
 <p id="note" role="status"></p>
+<p class="try" hidden><a class="page" target="_blank" rel="noopener noreferrer">Try it with Claude</a>: where web search is on, it finds close matches with prices and shows them in this room.</p>
 </section>
 <p class="panel" id="hint">Drag to look, tap the floor to walk</p>
 <div class="panel" id="styles" role="group" aria-label="Style"></div>

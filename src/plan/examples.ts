@@ -26,6 +26,14 @@ export const cornerLayout: Placed[] = [
   standing('table', 52, 196), against('desk', 'right', 180, 196), against('bed', 'right', 336, 26), against('nightstand', 'right', 336, 6),
   against('nightstand', 'right', 336, 89), against('dresser', 'left', 185, 54)];
 
+/** One room: the living side of the corner one-bed, with its front door where the hall was. The app opens on it. */
+export const living: Apartment = {
+  id: 'living', name: 'Living room', width: 180, depth: 294, rooms: [corner.rooms[0]!], openings: [],
+  doors: [{ id: 'entry', gap: rect(180, 152, 8, 36), hinge: [180, 152], closed: [0, 1], open: [-1, 0], width: 36, entry: true }],
+  windows: corner.windows.filter(w => w.x < 180), fixed: corner.fixed.filter(f => f.rect.x < 180).map(f => ({ ...f, back: 'bottom' })),
+};
+export const livingLayout: Placed[] = cornerLayout.filter(p => p.x < 180);
+
 export const studio: Apartment = {
   id: 'studio', name: 'Long studio', width: 156, depth: 396,
   rooms: [

@@ -2,10 +2,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshBVH } from 'three-mesh-bvh';
-import { outdoors } from '../plan/draft.ts';
 import type { Apartment, Rect } from '../plan/types.ts';
 import type { Part } from '../scene/apartment.ts';
-import { HEAD, SILL, blocks } from '../scene/shell.ts';
+import { HEAD, SILL, blocks, outdoors } from '../scene/shell.ts';
 import { STYLES, albedo, type MaterialName, type StyleId } from '../scene/styles.ts';
 
 export interface Daylight { from: [number, number, number]; sun: [number, number, number]; sky: [number, number, number]; ground: [number, number, number] }

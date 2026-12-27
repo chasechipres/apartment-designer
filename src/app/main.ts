@@ -14,6 +14,7 @@ import { Walk } from './walk.ts';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('room'), status = $('status'), hint = $('hint'), panel = $('piece'), options = new URLSearchParams(location.search);
 $('build').textContent = __BUILD__;
+if (!window.claude) { for (const a of document.querySelectorAll<HTMLAnchorElement>('a.page')) a.href = __PAGE__; for (const p of document.querySelectorAll<HTMLElement>('.try')) p.hidden = false; } // the demo points to the page with Claude in it
 
 async function start() {
   const parts = partsOf(SHOWN);

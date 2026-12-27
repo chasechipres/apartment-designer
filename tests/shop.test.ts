@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { PIECES } from '../src/plan/pieces.ts';
 import { corner, cornerLayout } from '../src/plan/examples.ts';
 import { replace, troubles } from '../src/shop/fit.ts';
-import { amazonSearch, coat, matches, question, sized, unsaid, words, type Found } from '../src/shop/links.ts';
+import { coat, matches, question, shopSearch, sized, unsaid, words, type Found } from '../src/shop/links.ts';
 
 const A = 'https://www.amazon.com/a-sofa/dp/B0AAAAAAA1', B = 'https://www.amazon.com/b-sofa/dp/B0AAAAAAA2', W = 'https://www.wayfair.com/home/pdp/a-sofa-abc123.html';
 const sources = [A, B, W, 'https://www.amazon.com/s?k=sofa'].map(url => ({ url, title: 'A sofa' }));
@@ -46,7 +46,8 @@ test('the search describes the drawn piece, and the plain search is a search', (
   assert.equal(words(PIECES.coffee, 'midcentury'), 'mid-century modern walnut oval coffee table 44 inch');
   const q = question(PIECES.sofa, 'japandi', 'amazon');
   assert.match(q, /not curved/); assert.match(q, /88 wide, 37 deep and 33 high/); assert.match(q, /\/dp\//);
-  assert.equal(new URL(amazonSearch(PIECES.sofa, 'japandi')).pathname, '/s');
+  assert.equal(shopSearch(PIECES.sofa, 'japandi', 'amazon'), 'https://www.amazon.com/s?k=Japandi+oatmeal+beige+sofa+88+inch');
+  assert.equal(new URL(shopSearch(PIECES.sofa, 'japandi', 'any')).searchParams.get('q'), 'Japandi oatmeal beige sofa 88 inch');
 });
 
 const at = (kind: string) => cornerLayout.findIndex(p => p.piece.kind === kind);
