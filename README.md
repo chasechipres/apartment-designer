@@ -17,6 +17,8 @@ It's just starting. This repository holds the ground rules so far, and the first
 There will be two versions from the same code: a **demo page** with an example apartment, no sign-in and no AI, and a **Claude page**
 with everything, where the AI runs on each visitor's own Claude plan.
 
+The two never drift: a merge that changes what visitors see also updates the Claude page, at the same link and with the same sharing.
+
 ## Setup
 
 ```bash
@@ -24,3 +26,9 @@ git clone https://github.com/chasechipres/apartment-designer
 cd apartment-designer
 git config core.hooksPath .githooks   # refuses AI attribution in commits, and runs the quick checks before a push
 ```
+
+## Changing it
+
+Every change is a branch and a pull request, with this README updated in the same commit. [CONTRIBUTING.md](CONTRIBUTING.md) has the
+steps and what each git hook refuses, and [CLAUDE.md](CLAUDE.md) has the rules Claude follows here. The coding style in
+`.claude/ponytail.md` is a copy from [dev-setup](https://github.com/chasechipres/dev-setup), under its own MIT license.
