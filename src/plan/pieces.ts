@@ -16,6 +16,7 @@ export const PIECES: Record<PieceKind, Piece> = {
   bookcase: { kind: 'bookcase', name: 'Bookcase', w: 32, d: 12, h: 72 },
   sideboard: { kind: 'sideboard', name: 'Sideboard', w: 72, d: 18, h: 30 },
   plant: { kind: 'plant', name: 'Plant', w: 16, d: 16, h: 48 },
+  sectional: { kind: 'sectional', name: 'L-shaped sofa', w: 102, d: 62, h: 33, legs: 4, side: 'left' },
 };
 
 /** Puts a piece's back against a wall. `at` is where that wall is, `start` where the piece begins along it. */

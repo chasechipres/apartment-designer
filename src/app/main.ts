@@ -70,7 +70,7 @@ async function start() {
     styles.append(b);
   }
 
-  const pick = (i: number | null) => { picked = i; view.pick(i); panel.hidden = i === null; document.body.classList.toggle('picked', i !== null); if (i !== null) { open(null, false); hint.hidden = true; } shop.show(i);
+  const pick = (i: number | null) => { picked = i; if (i !== null && ask) ask.context.tapped = i; view.pick(i); panel.hidden = i === null; document.body.classList.toggle('picked', i !== null); if (i !== null) { open(null, false); hint.hidden = true; } shop.show(i);
     const low = matchMedia('(max-width:640px)').matches && i !== null;
     view.covered = low ? panel.offsetHeight / canvas.clientHeight : 0;
     if (low) { const p = room.home.layout[i]!, up = p.piece.kind === 'rug' ? 0 : p.piece.h / 2; walk.face(p.x, up, p.y, CALM); }

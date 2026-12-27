@@ -1,11 +1,13 @@
 // Furniture from its real width, depth and height, in inches. Back is -z, floor is y = 0. Shapes are ours, not any product's.
 import * as THREE from 'three';
+import { long } from '../plan/checks.ts';
+import { ell } from '../plan/geometry.ts';
 import type { Piece, PieceKind } from '../plan/types.ts';
 import { fbm, noise, random } from './noise.ts';
 import { box, cushion, cylinder, geometry, pillow, rod, slab, solid, turned } from './shapes.ts';
 import type { MaterialName } from './styles.ts';
 
-type Size = Pick<Piece, 'w' | 'd' | 'h' | 'shape'>;
+type Size = Pick<Piece, 'w' | 'd' | 'h' | 'shape' | 'side'>;
 const SIDES = [-1, 1] as const;
 const group = (...parts: THREE.Object3D[]) => { const g = new THREE.Group(); for (const p of parts) g.add(p); return g; };
 const fourLegs = (w: number, d: number, make: (x: number, z: number) => THREE.Object3D) => SIDES.flatMap(a => SIDES.map(b => make(a * w, b * d)));
@@ -45,6 +47,30 @@ function sofa({ w, d, h }: Size) {
   const one = pillow(19, 7, 'accent', 3), two = pillow(17, 6.5, 'fabric2', 9);
   one.position.set(w / 2 - 16.5, 25.6, .8); one.rotation.set(-.32, -.28, .1);
   two.position.set(w / 2 - 26, 24.6, 3.4); two.rotation.set(-.36, .1, -.12);
+  return g.add(one, two);
+}
+
+/** The same sofa with one long end to put your feet up. */
+function sectional(size: Size) {
+  const { w, d, h } = size, { seat, end, side } = ell(size), arm = 7, back = -d / 2, run = back + seat / 2, foot = side * (w - end) / 2, wide = end - arm, rest = w - 2 * arm - wide, n = Math.max(1, Math.round(rest / 31));
+  const leg = (x: number, z: number) => cylinder(1.1, .8, 4.8, 'wood', x, 0, z, 16), throwOver = blanket(arm, w);
+  throwOver.position.z = run;
+  const g = group(
+    box(w - 3, 2.2, seat - 4, 'wood', 0, 4.6, run, { r: .4, size: 30 }), box(end - 3, 2.2, d - seat, 'wood', foot, 4.6, seat / 2 - 2, { r: .4, size: 30 }),
+    ...SIDES.flatMap(s => [leg(s * (w / 2 - 9), back + 6), leg(foot + s * (end / 2 - 5), d / 2 - 6)]), leg(-side * (w / 2 - 9), back + seat - 6),
+    cushion(w, 5.5, seat, 'fabric', 0, 6.4, run, { r: 1.6, puff: .02, wob: .15 }), cushion(end, 5.5, d, 'fabric', foot, 6.4, 0, { r: 1.6, puff: .02, wob: .15 }),
+    cushion(w - 2, h - 10, 7.5, 'fabric', 0, 9, back + 3.9, { r: 2.4, puff: .03, wob: .25 }), throwOver);
+  for (const s of SIDES) g.add(cushion(arm, 15.5, seat - 1, 'fabric', s * (w / 2 - arm / 2), 8.5, run + .2, { r: 2.6, puff: .05, wob: .25 }));
+  const place = (x: number, across: number, deep: number) => {
+    g.add(cushion(across - .4, 6.6, deep - 9, 'fabric', x, 11.2, back + 8 + (deep - 9) / 2, { r: 2.2, puff: .13, wob: .5, n: 18 }));
+    const b = cushion(across - .8, 16.5, 8, 'fabric', x, 16.4, back + 10.4, { r: 3, puff: .17, wob: .8, n: 18 });
+    b.rotation.x = -.17; g.add(b);
+  };
+  place(side * (w / 2 - arm - wide / 2), wide, d);
+  for (let i = 0; i < n; i++) place(-side * (w / 2 - arm - (i + .5) * rest / n), rest / n, seat);
+  const one = pillow(19, 7, 'accent', 3), two = pillow(17, 6.5, 'fabric2', 9);
+  one.position.set(w / 2 - 16.5, 25.6, run + .8); one.rotation.set(-.32, -.28, .1);
+  two.position.set(w / 2 - 26, 24.6, run + 3.4); two.rotation.set(-.36, .1, -.12);
   return g.add(one, two);
 }
 
@@ -139,11 +165,15 @@ function chair() {
 }
 function table({ w, d, h, shape }: Size) {
   const box4 = shape === 'rectangular', g = group(slab(w, d, 1.4, corner(w, d, shape, -.3), 'wood', h - 1.4), turned(BOWL.map(([x, y]) => [x * 1.28, y * 1.15]), 'ceramic', 0, h, 0));
-  for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2 + .785, c = chair(), turn = i * Math.PI / 2, x = Math.sign(Math.cos(a)) * (w / 2 - 3), z = Math.sign(Math.sin(a)) * (d / 2 - 3), out = (i % 2 ? w : d) / 2 + 6;
-    g.add(box4 ? rod([x, 0, z], [x, h - 1.4, z], .9, 'wood', 1.2) : rod([Math.cos(a) * w * .36, 0, Math.sin(a) * d * .36], [Math.cos(a) * w * .27, h - 1.4, Math.sin(a) * d * .27], .8, 'wood', 1.2));
-    c.position.set(Math.sin(turn) * out, 0, Math.cos(turn) * out); c.rotation.y = turn + Math.PI;
+  const six = long({ kind: 'table', name: '', w, d, h, shape });
+  for (let i = 0; i < (six ? 6 : 4); i++) { // the last two of six sit next to the ones on the long sides
+    const turn = (i < 4 ? i : (i - 4) * 2) * Math.PI / 2, c = chair(), out = (i % 2 && i < 4 ? w : d) / 2 + 6, along = six && Math.abs(Math.sin(turn)) < .5 ? (i < 4 ? -1 : 1) * w / 5 : 0;
+    c.position.set(Math.sin(turn) * out + along, 0, Math.cos(turn) * out); c.rotation.y = turn + Math.PI;
     g.add(c);
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2 + .785, x = Math.sign(Math.cos(a)) * (w / 2 - 3), z = Math.sign(Math.sin(a)) * (d / 2 - 3);
+    g.add(box4 ? rod([x, 0, z], [x, h - 1.4, z], .9, 'wood', 1.2) : rod([Math.cos(a) * w * .36, 0, Math.sin(a) * d * .36], [Math.cos(a) * w * .27, h - 1.4, Math.sin(a) * d * .27], .8, 'wood', 1.2));
   }
   return g;
 }
@@ -185,5 +215,5 @@ function sideboard({ w, d, h }: Size) {
 }
 const rug = ({ w, d, shape }: Size) => group(shape === 'round' ? slab(w, d, .55, corner(w, d, shape, -.4), 'rug', .02, 40) : box(w, .55, d, 'rug', 0, .02, 0, { r: .25, size: 40, step: 3 }));
 
-const MAKE: Record<PieceKind, (size: Size) => THREE.Group> = { sofa, armchair, coffee, tv, rug, lamp, table, desk, bed, nightstand, dresser, bookcase, sideboard, plant };
+const MAKE: Record<PieceKind, (size: Size) => THREE.Group> = { sofa, armchair, coffee, tv, rug, lamp, table, desk, bed, nightstand, dresser, bookcase, sideboard, plant, sectional };
 export const furniture = (piece: Piece): THREE.Group => MAKE[piece.kind](piece);

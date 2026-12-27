@@ -14,16 +14,19 @@ It's early, and it's one room on purpose. Once this room works well, it grows to
 - **Colors** for the walls, the sofa, the wood and the pillows, on top of a style. The search asks for them by name. New walls change the
   light in the whole room, which is measured again in the background.
 - **Tap a piece and find ones to buy.** On the Claude page, Claude searches the web for products like the drawn one: same kind, shape,
-  color and material, and close in size. What looks different is left out, and the panel says how many. Each match has its price and size
-  if the listing gave them. The demo opens a shop's own search instead.
+  color and material, and close in size. What looks different is left out, and the panel says how many. When nothing matches, Claude looks
+  again with simpler words and shows the closest real ones, each with how it differs. Prices and sizes are there if the listing gave them.
+  The demo opens a shop's own search instead, in a few everyday words like "beige sofa".
 - **Try it in the room.** Tap a match and it takes the drawn piece's place at its listed size and color, and the light round it is measured
   again. The small pictures are drawn the same way. They aren't the shop's photos, which can't load inside a Claude page.
 - **Does it fit?** Each match is checked in its spot: walls, other furniture, doors, chairs, 30 inches to walk past, and getting it in
   through the front door. A listing without sizes says so.
 - **Ask for a change.** On the Claude page, type what you want, like "make it cozier" or "move the lamp to the window", and Claude moves,
-  turns, resizes, recolors, adds or takes out furniture, or changes the colors, style or budget. Everything has to fit, with the front door
-  opening and room to walk. What doesn't fit goes to the closest spot that works, or stays out, and Claude says so.
-  The panel lets a little of the room through. It folds down into the box at the bottom, which then shows when Claude is done.
+  turns, resizes, recolors, adds or takes out furniture, or changes the colors, style or budget. For something big, like an L-shaped sofa,
+  other pieces move to make room, and Claude says which. Everything has to fit, with the front door opening and room to walk. If nothing
+  works, Claude says what would. Colors you set stay when you ask for something else, also when you try another style in the chat.
+- **"The table"** is the piece you tapped, talked about last or have in view. When that could still be two, Claude asks.
+- **The chat panel** lets a little of the room through. It folds down into the box at the bottom, which then shows when Claude is done.
   On a phone, swipe it down, like the other panels that open from the bottom.
 - **Your own copy.** All of this changes only your copy, kept in your browser. Undo goes back up to 20 changes, and Start over brings back
   the room as it was. **Copy my apartment** gives a code, or a link on the demo, that opens the same room on another device.
@@ -109,12 +112,17 @@ npm test
 | `scale.ts` | Turns one length you know into the scale of the whole picture, and reads lengths as people type them |
 | `checks.ts` | Finds what's wrong: pieces that overlap or stick out, doors that can't open, chairs that can't pull out |
 | `path.ts` | Where a person can stand, and the way round the furniture |
+| `settle.ts` | Makes room: finds a whole layout where everything fits, moving as little as it can |
 | `pieces.ts` | The furniture and its sizes, and putting a piece against a wall |
 | `examples.ts` | The living room, and three invented apartments that the tests use |
 
 - **A door** is tried at every half degree until something stops it, so the answer is "opens 41 degrees", not only "blocked".
 - **A chair** needs 30 inches behind the table to pull out. That, and 30 inches for a path, are rules of thumb and not code requirements.
-- **Getting it in:** a piece goes through the entry door if its smallest side does, with its legs off when they come off.
+- **Getting it in:** a piece goes through the entry door if its smallest side does, with its legs off when they come off. Beds and L-shaped
+  sofas come in parts.
+- **Making room:** big pieces go first, to the spots a person would try, like a back against a wall, a coffee table in front of the sofa and
+  the TV across from it. It keeps the 30 best layouts as it goes, and the cheapest one wins: moving something costs a little, and an odd spot
+  costs more. People have to be able to walk from the front door to the kitchen with 30 inches of room, and to every seat with 18.
 
 ## Where links come from
 
@@ -134,8 +142,9 @@ the room changes later. Whatever comes back in is checked value by value: names,
 a shop's own product page. What isn't right is left out, and the page says how many things that were.
 
 `src/shop/ask.ts` is what Claude is told, and the three things it can do: `arrange` furniture, change the `look`, set the `budget`. It sends
-numbers and names, never code, and `arrange` tries each piece against the same checks as a product. If one piece has no place, nothing in
-that request happens and Claude gets the reason. Claude sees the room, what you typed, and the last few messages. It doesn't see shop listings.
+numbers and names, never code. Claude can leave out where something goes, and `arrange` finds the spot. If no layout works, nothing in that
+request happens, and Claude gets the reason and what would work, like a smaller size or without one piece. Claude sees the room, each piece's
+name and where it stands, what's in view, what you tapped, what you typed, and the last few messages. It doesn't see shop listings.
 
 Web search can't be used in the same call, so finding products stays with the piece you tap.
 

@@ -3,7 +3,7 @@ import type { PieceKind, Placed } from '../plan/types.ts';
 import type { Found } from './links.ts';
 
 /** How much one kind of piece usually costs next to the others, estimates. */
-const WEIGHT: Record<PieceKind, number> = { sofa: 30, armchair: 11, coffee: 8, tv: 10, rug: 9, lamp: 4, table: 16, desk: 9, bed: 22, nightstand: 5, dresser: 15, bookcase: 8, sideboard: 14, plant: 3 };
+const WEIGHT: Record<PieceKind, number> = { sofa: 30, armchair: 11, coffee: 8, tv: 10, rug: 9, lamp: 4, table: 16, desk: 9, bed: 22, nightstand: 5, dresser: 15, bookcase: 8, sideboard: 14, plant: 3, sectional: 36 };
 export type Picks = ReadonlyMap<number, Found>;
 export interface Sum { /** What the picks with a price cost. */ spent: number; /** Picks whose listing gave no price. */ unpriced: number; left: number | null }
 const cents = (n: number) => Math.round(n * 100) / 100;

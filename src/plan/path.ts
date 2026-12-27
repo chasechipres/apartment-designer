@@ -1,21 +1,34 @@
 // Where a person can stand, and the way from one spot to another round the furniture.
 import { chairs } from './checks.ts';
-import { distance, footprint, turnedBox } from './geometry.ts';
+import { away, footprints, rectPolygon, type Polygon } from './geometry.ts';
 import type { Apartment, Placed, Point } from './types.ts';
 
 const CELL = 3, NEAR = 6; // inches: how fine the floor is cut, and how close a person gets to things (estimate)
+// a layout is tried hundreds of times with most things in the same spots, so what each one takes of the floor is kept
+const bare = new WeakMap<Apartment, Map<number, Uint8Array>>(), under = new WeakMap<Placed, Map<string, number[]>>();
+const kept = <K extends object, L, V>(all: WeakMap<K, Map<L, V>>, key: K, like: L, make: () => V): V => { const of = all.get(key) ?? new Map<L, V>(); all.set(key, of); const v = of.get(like) ?? make(); of.set(like, v); return v; };
+/** The cells within `room` of a shape. */
+function cells(shape: Polygon, across: number, down: number, room: number): number[] {
+  const xs = shape.map(p => p[0]), ys = shape.map(p => p[1]), out: number[] = [], low = (v: number) => Math.max(0, Math.floor((v - room) / CELL)), high = (v: number, most: number) => Math.min(most - 1, Math.floor((v + room) / CELL));
+  for (let j = low(Math.min(...ys)); j <= high(Math.max(...ys), down); j++) for (let i = low(Math.min(...xs)); i <= high(Math.max(...xs), across); i++) if (away((i + .5) * CELL, (j + .5) * CELL, shape) <= room) out.push(j * across + i);
+  return out;
+}
+const taken = (p: Placed, across: number, down: number, room: number) => p.piece.kind === 'rug' ? [] : kept(under, p, `${across} ${down} ${room}`, () => [...footprints(p), ...chairs(p)].flatMap(s => cells(s, across, down, room)));
+/** Where a person can stand with no furniture. */
+const empty = (a: Apartment, across: number, down: number, room: number) => kept(bare, a, room, () => {
+  const free = new Uint8Array(across * down), open = [...a.rooms.map(r => r.rect), ...a.openings, ...a.doors.filter(d => !d.entry).map(d => d.gap)], stand = (x: number, y: number) => open.some(r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h), d = room * .7;
+  const round = [[0, 0], [room, 0], [-room, 0], [0, room], [0, -room], [d, d], [-d, d], [d, -d], [-d, -d]] as const;
+  for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) if (round.every(([u, v]) => stand((i + .5) * CELL + u, (j + .5) * CELL + v))) free[j * across + i] = 1;
+  for (const f of a.fixed) for (const k of cells(rectPolygon(f.rect), across, down, room)) free[k] = 0;
+  return free;
+});
 export class Floor {
   private readonly across: number; private readonly down: number; private readonly free: Uint8Array;
   /** `room` is how much a person keeps clear on each side: half the width of the path they need. */
   constructor(a: Apartment, placed: Placed[], room = NEAR) {
     this.across = Math.ceil(a.width / CELL); this.down = Math.ceil(a.depth / CELL); this.free = new Uint8Array(this.across * this.down);
-    const open = [...a.rooms.map(r => r.rect), ...a.openings, ...a.doors.filter(d => !d.entry).map(d => d.gap)], stand = (x: number, y: number) => open.some(r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
-    const solid = [...placed.filter(p => p.piece.kind !== 'rug').flatMap(p => [footprint(p), ...chairs(p)]), ...a.fixed.map(f => turnedBox(f.rect.x + f.rect.w / 2, f.rect.y + f.rect.h / 2, f.rect.w, f.rect.h, 0))].map(shape => ({ shape, l: Math.min(...shape.map(p => p[0])) - room, r: Math.max(...shape.map(p => p[0])) + room, t: Math.min(...shape.map(p => p[1])) - room, b: Math.max(...shape.map(p => p[1])) + room }));
-    for (let j = 0; j < this.down; j++) for (let i = 0; i < this.across; i++) {
-      const x = (i + .5) * CELL, y = (j + .5) * CELL, d = room * .7;
-      const clear = ([[0, 0], [room, 0], [-room, 0], [0, room], [0, -room], [d, d], [-d, d], [d, -d], [-d, -d]] as const).every(([u, v]) => stand(x + u, y + v));
-      if (clear && solid.every(s => x < s.l || x > s.r || y < s.t || y > s.b || distance([[x, y], [x + .1, y], [x, y + .1]], s.shape) > room)) this.free[j * this.across + i] = 1;
-    }
+    this.free.set(empty(a, this.across, this.down, room));
+    for (const p of placed) for (const k of taken(p, this.across, this.down, room)) this.free[k] = 0;
   }
   private at(x: number, y: number) { const i = Math.floor(x / CELL), j = Math.floor(y / CELL); return i < 0 || j < 0 || i >= this.across || j >= this.down ? -1 : j * this.across + i; }
   canStand(x: number, y: number) { const k = this.at(x, y); return k >= 0 && this.free[k] === 1; }
