@@ -23,6 +23,7 @@ It's early, and it's one room on purpose. Once this room works well, it grows to
 - **Ask for a change.** On the Claude page, type what you want, like "make it cozier" or "move the lamp to the window", and Claude moves,
   turns, resizes, recolors, adds or takes out furniture, or changes the colors, style or budget. Everything has to fit, with the front door
   opening and room to walk. What doesn't fit goes to the closest spot that works, or stays out, and Claude says so.
+  The panel lets a little of the room through. It folds down into the box at the bottom, which then shows when Claude is done.
 - **Your own copy.** All of this changes only your copy, kept in your browser. Undo goes back up to 20 changes, and Start over brings back
   the room as it was. **Copy my apartment** gives a code, or a link on the demo, that opens the same room on another device.
 - **A budget.** The list behind the room's name shows what you picked, what it costs and what's left. Each piece gets a share of what's

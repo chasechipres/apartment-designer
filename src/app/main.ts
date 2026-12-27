@@ -34,15 +34,17 @@ async function start() {
   const shop = new Shop(room, view, settings, () => change()), list = new List(settings, i => pick(i), () => change());
   for (const r of document.querySelectorAll<HTMLInputElement>('input[name=shops]')) { r.checked = r.value === settings.shops; r.onchange = () => { settings.shops = r.value as Shops; keeper.save(); shop.update(); }; }
   type Sheet = keyof typeof openers;
-  let picked: number | null = null;
+  let picked: number | null = null, ask: Ask | null = null;
   const showing = () => sheets.find(s => !s.hidden)?.id as Sheet | undefined;
   const open = (which: Sheet | null, focus = true) => {
     const was = showing();
     for (const s of sheets) { s.hidden = s.id !== which; openers[s.id as Sheet].setAttribute('aria-expanded', String(!s.hidden)); }
     document.body.classList.toggle('low', which !== null && which !== 'settings');
     if (which) { pick(null); hint.hidden = true; const s = sheets.find(q => q.id === which)!; if (focus) (which === 'ask' && matchMedia('(hover:hover)').matches ? $('wish') : s.querySelector<HTMLElement>('h2')!).focus(); if (which !== 'settings' && matchMedia('(max-width:640px)').matches) view.covered = s.offsetHeight / canvas.clientHeight; } else { if (picked === null) view.covered = 0; if (was && focus) openers[was].focus(); }
+    ask?.draw();
     view.touch();
   };
+  $('fold').onclick = () => open(null);
   for (const [name, b] of Object.entries(openers)) b.onclick = () => open(showing() === name ? null : name as Sheet);
   for (const b of document.querySelectorAll<HTMLElement>('.done')) b.onclick = () => open(null);
 
@@ -98,11 +100,12 @@ async function start() {
   if (seen) seen.onresize = seen.onscroll = keys;
   show(); carry.draw();
   if (await carry.fromLink()) open('list', false);
-  void asker().then(ask => {
-    if (!ask) return;
+  void asker().then(claude => {
+    if (!claude) return;
     const there = (on: boolean) => { openers.ask.hidden = !on; document.body.classList.toggle('asks', on); };
     there(true);
-    new Ask({ settings, ask, show, undo: () => { keeper.undo(); change(); }, gone: () => there(false),
+    ask = new Ask({ settings, ask: claude, show, undo: () => { keeper.undo(); change(); }, gone: () => { if (!showing()) open('ask', false); there(false); }, // so nobody misses why the box went
+     
       save: () => { const different = keeper.save(); carry.draw(); return different; },
       spot: () => { const { at, yaw } = walk.spot; return { at, to: [at[0] - Math.sin(yaw) * 60, at[1] - Math.cos(yaw) * 60] }; } });
   });
