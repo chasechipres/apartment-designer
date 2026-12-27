@@ -1,0 +1,38 @@
+// Whether a product of another size still works in the room, next to everything that's already there.
+import { check, wayIn, type Problem } from '../plan/checks.ts';
+import { overlap, rectPolygon, turnedBox } from '../plan/geometry.ts';
+import { Floor } from '../plan/path.ts';
+import type { Apartment, Piece, Placed, Point, Rect } from '../plan/types.ts';
+
+/** Puts another piece in the same spot. One that stood against a wall still does. */
+export function replace(a: Apartment, old: Placed, piece: Piece): Placed {
+  const t = old.turn * Math.PI / 180, behind = turnedBox(old.x, old.y, old.piece.w * .8, 3, old.turn, 0, -old.piece.d / 2 - 2), open = a.rooms.some(r => overlap(rectPolygon(r.rect), behind, 1)), out = open ? 0 : (piece.d - old.piece.d) / 2;
+  return { ...old, piece, x: old.x - out * Math.sin(t), y: old.y + out * Math.cos(t) };
+}
+const PATH = 15; // inches on each side: a 30 in path, a rule of thumb and not a code requirement
+const say = (p: Problem, now?: Placed): string => {
+  switch (p.type) {
+    case 'outside': return 'Too big for this spot';
+    case 'overlap': return `Runs into the ${(p.piece === now || !now ? p.with : p.piece.piece.name).toLowerCase()}`;
+    case 'door': return `Stops ${p.door.entry ? 'the front door' : /^[a-z]+$/.test(p.door.id) ? `the ${p.door.id} door` : 'a door'} from opening`;
+    case 'chair': return 'Too little room to pull out a chair';
+  }
+};
+/** What this swap would break that worked before. Nothing means it fits. */
+export function troubles(a: Apartment, layout: Placed[], index: number, now: Placed): string[] {
+  const next = layout.map((p, i) => i === index ? now : p), before = new Set(check(a, layout).map(p => say(p, layout[index]))), out = check(a, next).map(p => say(p, now)).filter(s => !before.has(s));
+  // inside this room, from its first doorway to the others and to the windows, on a path wide enough to walk every day, if there was one
+  const room = a.rooms.find(({ rect: r }) => now.x > r.x && now.x < r.x + r.w && now.y > r.y && now.y < r.y + r.h)?.rect;
+  if (room && now.piece.kind !== 'rug' && !out.length) {
+    const inside = (g: Rect): Point[] => { // a step into the room from an opening in its wall
+      const x = g.x + g.w / 2, y = g.y + g.h / 2, step = PATH + 3;
+      return g.w < g.h ? (y > room.y && y < room.y + room.h ? (Math.abs(g.x + g.w - room.x) < 1 ? [[room.x + step, y]] : Math.abs(g.x - room.x - room.w) < 1 ? [[room.x + room.w - step, y]] : []) : [])
+        : x > room.x && x < room.x + room.w ? (Math.abs(g.y + g.h - room.y) < 1 ? [[x, room.y + step]] : Math.abs(g.y - room.y - room.h) < 1 ? [[x, room.y + room.h - step]] : []) : [];
+    };
+    const was = new Floor(a, layout, PATH), is = new Floor(a, next, PATH), [start, ...spots] = [...a.doors.map(d => d.gap), ...a.openings, ...a.windows].flatMap(inside).map(s => was.near(...s));
+    // the same spots have to be there still, and not just one nearby on this side of the piece
+    if (start && spots.some(s => { if (!was.way(start, s).length) return false; const end = is.way(start, s).at(-1); return !end || Math.hypot(end[0] - s[0], end[1] - s[1]) > 12; })) out.push('Leaves less than 30 inches to walk past');
+  }
+  if (!wayIn(a, now.piece).fits && wayIn(a, layout[index]!.piece).fits) out.push('May not go through the front door');
+  return [...new Set(out)];
+}

@@ -1,0 +1,33 @@
+{
+  "name": "apartment-designer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Furnish a room in 3D with real products that fit it",
+  "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
+    "dev": "vite",
+    "build": "vite build",
+    "page": "vite build && node scripts/page.ts write",
+    "page:check": "node scripts/page.ts check",
+    "bake": "node scripts/bake.ts",
+    "textures": "node scripts/textures.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"tests/*.test.ts\""
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "devDependencies": {
+    "@fontsource/schibsted-grotesk": "^6.0.0",
+    "@types/node": "^22.20.8",
+    "@types/three": "^0.188.0",
+    "sharp": "^0.35.6",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "dependencies": {
+    "three": "^0.188.0",
+    "three-mesh-bvh": "^0.10.1"
+  }
+}
