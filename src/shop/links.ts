@@ -1,5 +1,6 @@
 // What to search for, which answers may be shown, and how a found product is drawn. Everything here is plain data, so tests run it.
 import type { Piece, PieceKind, Shape } from '../plan/types.ts';
+import type { Colors } from '../scene/colors.ts';
 import type { StyleId } from '../scene/styles.ts';
 
 export interface Source { url: string; title: string }
@@ -23,27 +24,27 @@ const LOOKS: Record<PieceKind, { is: string; form: string; of: string; main: 'wo
   dresser: { is: 'dresser', form: 'six drawers in two columns, on short legs', of: 'wood', main: 'wood' }, bookcase: { is: 'open bookcase', form: 'tall and narrow with five open shelves', of: 'wood', main: 'wood' },
   sideboard: { is: 'sideboard', form: 'four plain doors, on short legs', of: 'wood', main: 'wood' }, plant: { is: 'artificial rubber plant', form: 'upright with small oval leaves, in a round ceramic pot', of: 'a pale ceramic pot', main: null },
 };
-const colorOf = (p: Piece, s: StyleId) => { const m = LOOKS[p.kind].main; return m ? COLORS[s][m] : ''; };
+const colorOf = (p: Piece, s: StyleId, c: Colors) => { const m = LOOKS[p.kind].main; return m ? (m === 'fabric2' ? c.accent : m === 'fabric' || m === 'wood' ? c[m] : undefined) ?? COLORS[s][m] : ''; };
 const inches = (p: Piece) => p.kind === 'rug' ? `${Math.max(p.w, p.d)} long and ${Math.min(p.w, p.d)} wide` : `${p.w} wide, ${p.d} deep and ${p.h} high`;
 /** The words a person would type to find this piece. */
-export function words(p: Piece, style: StyleId): string {
+export function words(p: Piece, style: StyleId, colors: Colors = {}): string {
   const tall = ['lamp', 'plant', 'bookcase'].includes(p.kind);
-  return [COLORS[style].word, colorOf(p, style).replace(/ (or|and) .*/, ''), p.shape && p.shape !== 'rectangular' ? p.shape : '', LOOKS[p.kind].is, p.kind === 'rug' ? `${Math.round(Math.min(p.w, p.d) / 12)}x${Math.round(Math.max(p.w, p.d) / 12)}` : `${tall ? p.h : p.w} inch`].filter(Boolean).join(' ');
+  return [COLORS[style].word, colorOf(p, style, colors).replace(/ (or|and) .*/, ''), p.shape && p.shape !== 'rectangular' ? p.shape : '', LOOKS[p.kind].is, p.kind === 'rug' ? `${Math.round(Math.min(p.w, p.d) / 12)}x${Math.round(Math.max(p.w, p.d) / 12)}` : `${tall ? p.h : p.w} inch`].filter(Boolean).join(' ');
 }
 /** A shop's own search, for when Claude isn't here to look. */
-export const shopSearch = (p: Piece, style: StyleId, shops: Shops) => shops === 'amazon' ? `https://www.amazon.com/s?${new URLSearchParams({ k: words(p, style) })}` : `https://www.google.com/search?${new URLSearchParams({ udm: '28', q: words(p, style) })}`; // 28 is its shopping tab
+export const shopSearch = (p: Piece, style: StyleId, shops: Shops, colors: Colors = {}) => shops === 'amazon' ? `https://www.amazon.com/s?${new URLSearchParams({ k: words(p, style, colors) })}` : `https://www.google.com/search?${new URLSearchParams({ udm: '28', q: words(p, style, colors) })}`; // 28 is its shopping tab
 
-export function question(p: Piece, style: StyleId, shops: Shops): string {
+export function question(p: Piece, style: StyleId, shops: Shops, colors: Colors = {}, most: number | null = null): string {
   const l = LOOKS[p.kind];
   return `Find real products to buy that look like one piece of furniture in a 3D room.
 
 The piece: ${l.is}, ${COLORS[style].word} style.
 Form: ${p.shape && p.kind !== 'sofa' ? `${p.shape}, ` : ''}${l.form}.
-Main color: ${colorOf(p, style) || 'green leaves'}.
+Main color: ${colorOf(p, style, colors) || 'green leaves'}.
 Made of: ${l.of}.
-Size in inches: ${inches(p)}.
+Size in inches: ${inches(p)}.${most === null ? '' : `\nBudget for it: about $${most}. Prefer products at or under that, and put them first. Never show a loose match just because it's cheap.`}
 
-Search the web, up to five times with different words, starting from "${words(p, style)}". ${shops === 'amazon' ? 'Only Amazon in the US: put amazon.com in every search. A product page there has /dp/ in its address.' : 'Any US shop except IKEA.'} Use only pages of one product, never a list of results or an article.
+Search the web, up to five times with different words, starting from "${words(p, style, colors)}". ${shops === 'amazon' ? 'Only Amazon in the US: put amazon.com in every search. A product page there has /dp/ in its address.' : 'Any US shop except IKEA.'} Use only pages of one product, never a list of results or an article.
 
 Judge every product against the piece, strictly, by what its search result says. Leave out a different kind of thing, a different form (a curved sofa isn't a straight one), a clearly different color, and a width more than a fifth off. Two good ones are better than five loose ones.
 
@@ -105,6 +106,12 @@ export function matches(text: string, sources: Source[], piece: Piece, shops: Sh
       color, hex: color && typeof v.hex === 'string' && /^#[0-9a-f]{6}$/i.test(v.hex) ? v.hex : null, material: words6(v.material, 40) });
   }
   return { found: [...out.values()].slice(0, 6), dropped };
+}
+
+/** A product that was kept from an earlier visit, or null when it isn't one that could have been shown. */
+export function revive(v: unknown): Found | null {
+  const f = v as Partial<Found> | null, p = product(String(f?.url)), size = (n: unknown) => number(n, 1, 400), text = (t: unknown) => words6(t, 60);
+  return p && f ? { url: p.url, shop: p.shop, name: text(f.name) ?? p.shop, price: number(f.price, 1, 50000), w: size(f.w), d: size(f.d), h: size(f.h), shape: f.shape === 'round' || f.shape === 'oval' || f.shape === 'rectangular' ? f.shape : null, color: text(f.color), hex: typeof f.hex === 'string' && /^#[0-9a-f]{6}$/i.test(f.hex) ? f.hex : null, material: text(f.material) } : null;
 }
 
 /** The piece at the found product's size, as far as its listing says. */

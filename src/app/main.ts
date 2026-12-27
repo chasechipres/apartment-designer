@@ -3,6 +3,8 @@ import { cornersOf } from '../light/bake.ts';
 import { Floor } from '../plan/path.ts';
 import { SHOWN, STYLE_ORDER, partsOf } from '../scene/home.ts';
 import { STYLES, type StyleId } from '../scene/styles.ts';
+import { List } from './list.ts';
+import { Palette } from './palette.ts';
 import type { Shops } from '../shop/links.ts';
 import { corners, loadTextures, packed } from './assets.ts';
 import { Room } from './room.ts';
@@ -24,14 +26,26 @@ async function start() {
   room.onSwap = () => { walk.floor = new Floor(SHOWN.apartment, room.home.layout); };
 
   // settings for the whole app
-  const settings = load(), shop = new Shop(room, view, settings.shops), sheet = $('settings');
-  for (const r of sheet.querySelectorAll<HTMLInputElement>('input[name=shops]')) { r.checked = r.value === settings.shops; r.onchange = () => { settings.shops = r.value as Shops; save(settings); shop.use(settings.shops); }; }
-  const open = (on: boolean) => { sheet.hidden = !on; $('gear').setAttribute('aria-expanded', String(on)); if (on) sheet.querySelector<HTMLInputElement>('input:checked')?.focus(); else $('gear').focus(); };
-  $('gear').onclick = () => { if (sheet.hidden) pick(null); open(Boolean(sheet.hidden)); };
-  $('done').onclick = () => open(false);
+  const settings = load(SHOWN.layout.length), sheets = ['settings', 'list', 'colors'].map($), openers = { settings: $('gear'), list: $('list-open'), colors: $('colors-open') };
+  const shop = new Shop(room, view, settings, () => { save(settings); list.draw(); }), list = new List(settings, SHOWN.layout, i => pick(i), () => { save(settings); list.draw(); shop.update(); });
+  for (const r of document.querySelectorAll<HTMLInputElement>('input[name=shops]')) { r.checked = r.value === settings.shops; r.onchange = () => { settings.shops = r.value as Shops; save(settings); shop.update(); }; }
+  type Sheet = keyof typeof openers;
+  let picked: number | null = null;
+  const showing = () => sheets.find(s => !s.hidden)?.id as Sheet | undefined;
+  const open = (which: Sheet | null, focus = true) => {
+    const was = showing();
+    for (const s of sheets) { s.hidden = s.id !== which; openers[s.id as Sheet].setAttribute('aria-expanded', String(!s.hidden)); }
+    document.body.classList.toggle('low', which === 'colors' || which === 'list');
+    if (which) { pick(null); hint.hidden = true; const s = sheets.find(q => q.id === which)!; if (focus) s.querySelector<HTMLElement>('h2')!.focus(); if (which !== 'settings' && matchMedia('(max-width:640px)').matches) view.covered = s.offsetHeight / canvas.clientHeight; } else { if (picked === null) view.covered = 0; if (was && focus) openers[was].focus(); }
+    view.touch();
+  };
+  for (const [name, b] of Object.entries(openers)) b.onclick = () => open(showing() === name ? null : name as Sheet);
+  for (const b of document.querySelectorAll<HTMLElement>('.done')) b.onclick = () => open(null);
 
   const styles = $('styles');
-  const choose = (id: StyleId) => { room.setStyle(id); shop.setStyle(id); for (const b of styles.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.value === id)); };
+  const palette = new Palette((part, name) => { if (name) settings.colors[part] = name; else delete settings.colors[part]; paint(); });
+  const paint = () => { room.setStyle(settings.style, { ...settings.colors }); shop.update(); palette.draw(settings.style, settings.colors); save(settings); for (const b of styles.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.value === settings.style)); };
+  const choose = (id: StyleId) => { settings.style = id; settings.colors = {}; paint(); }; // a style sets every color
   for (const id of STYLE_ORDER) {
     const s = STYLES[id], b = document.createElement('button');
     b.value = id; b.type = 'button';
@@ -40,17 +54,16 @@ async function start() {
     styles.append(b);
   }
 
-  let picked: number | null = null;
-  const pick = (i: number | null) => { picked = i; view.pick(i); panel.hidden = i === null; document.body.classList.toggle('picked', i !== null); if (i !== null) { sheet.hidden = true; hint.hidden = true; } shop.show(i);
+  const pick = (i: number | null) => { picked = i; view.pick(i); panel.hidden = i === null; document.body.classList.toggle('picked', i !== null); if (i !== null) { open(null, false); hint.hidden = true; } shop.show(i);
     const low = matchMedia('(max-width:640px)').matches && i !== null;
     view.covered = low ? panel.offsetHeight / canvas.clientHeight : 0;
     if (low) { const p = room.home.layout[i]!, up = p.piece.kind === 'rug' ? 0 : p.piece.h / 2; walk.face(p.x, up, p.y, CALM); }
   };
   $('close').onclick = () => { pick(null); canvas.focus(); };
-  addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!sheet.hidden) open(false); else if (picked !== null) pick(null); });
+  addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (showing()) open(null); else if (picked !== null) pick(null); });
   const ray = new THREE.Raycaster();
   walk.onTap = (x, y) => {
-    if (!sheet.hidden) { open(false); return; }
+    if (showing()) { open(null); return; }
     const box = canvas.getBoundingClientRect();
     view.frameUp();
     ray.setFromCamera(new THREE.Vector2((x - box.left) / box.width * 2 - 1, 1 - (y - box.top) / box.height * 2), view.camera);
@@ -66,7 +79,7 @@ async function start() {
   const fit = () => view.resize(canvas.clientWidth, canvas.clientHeight);
   new ResizeObserver(fit).observe(canvas); fit();
   new ResizeObserver(() => { if (view.covered && panel.offsetHeight) { view.covered = panel.offsetHeight / canvas.clientHeight; view.touch(); } }).observe(panel);
-  choose(STYLE_ORDER[0]!);
+  paint();
   if (options.has('offscreen')) view.offscreen();
   let said = '';
   const tell = () => { const q = view.quality, text = `${q.kind}, ${q.width} × ${q.height}${q.fps ? `, ${q.fps} fps` : ''}`; if (text !== said) status.textContent = said = text; };

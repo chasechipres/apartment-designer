@@ -5,7 +5,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 import type { Apartment, Rect } from '../plan/types.ts';
 import type { Part } from '../scene/apartment.ts';
 import { HEAD, SILL, blocks, outdoors } from '../scene/shell.ts';
-import { STYLES, albedo, type MaterialName, type StyleId } from '../scene/styles.ts';
+import { STYLES, albedo, type MaterialName, type Style, type StyleId } from '../scene/styles.ts';
 
 export interface Daylight { from: [number, number, number]; sun: [number, number, number]; sky: [number, number, number]; ground: [number, number, number] }
 /** Late afternoon. `from` points at the sun. Amounts are relative: the app sets the exposure. */
@@ -35,7 +35,7 @@ export class Bake {
   private readonly bvh: MeshBVH; private readonly ray = new THREE.Ray(); private readonly toSun: THREE.Vector3;
   private readonly sun: Float32Array; private readonly window: Float32Array; private readonly now: Float32Array; private readonly next: Float32Array; private readonly bad: Uint8Array;
 
-  constructor(a: Apartment, parts: Part[], styles: StyleId[], day: Daylight, t: Tables) {
+  constructor(a: Apartment, parts: Part[], styles: StyleId[], day: Daylight, t: Tables, instead: Partial<Style['paint']> = {}) {
     this.styles = styles; this.day = day; this.windows = a.windows.map(w => ({ ...w, out: outdoors(a, w) })); this.toSun = new THREE.Vector3(...day.from).normalize();
     const n = this.corners = cornersOf(parts), names = [...new Set(parts.map(p => p.material))];
     this.position = new Float32Array(n * 3); this.normal = new Float32Array(n * 3); this.kind = new Uint8Array(n);
@@ -48,7 +48,7 @@ export class Bake {
       v += count;
     }
     this.thin = names.map(m => THIN[m] ?? 0); this.glows = names.map(m => m === 'lantern');
-    this.color = styles.map(s => new Float32Array(names.flatMap(m => albedo(STYLES[s], m))));
+    this.color = styles.map(s => new Float32Array(names.flatMap(m => albedo(STYLES[s], m, instead))));
     // the walls' outsides only stop light, so they come after everything that is kept
     const wall = mergeGeometries(blocks(a))!, w = wall.getAttribute('position').array, extra = wall.index!.array, all = new Float32Array(this.position.length + w.length), index = new Uint32Array(this.index.length + extra.length);
     all.set(this.position); all.set(w, n * 3); this.position = all; index.set(this.index); extra.forEach((k, j) => { index[this.index.length + j] = k + n; }); this.index = index;

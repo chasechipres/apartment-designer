@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PIECES } from '../src/plan/pieces.ts';
 import { corner, cornerLayout } from '../src/plan/examples.ts';
+import { CHOICES, PARTS, paints } from '../src/scene/colors.ts';
+import { parseBudget, share, sum } from '../src/shop/budget.ts';
 import { replace, troubles } from '../src/shop/fit.ts';
-import { coat, matches, question, shopSearch, sized, unsaid, words, type Found } from '../src/shop/links.ts';
+import { coat, matches, question, revive, shopSearch, sized, unsaid, words, type Found } from '../src/shop/links.ts';
 
 const A = 'https://www.amazon.com/a-sofa/dp/B0AAAAAAA1', B = 'https://www.amazon.com/b-sofa/dp/B0AAAAAAA2', W = 'https://www.wayfair.com/home/pdp/a-sofa-abc123.html';
 const sources = [A, B, W, 'https://www.amazon.com/s?k=sofa'].map(url => ({ url, title: 'A sofa' }));
@@ -62,4 +64,30 @@ test('a product that doesn’t fit says why', () => {
   assert.match(swap('dresser', { d: 46 }).join(), /door|bed|walk/);
   assert.match(swap('table', { w: 72, d: 36, shape: 'rectangular' }).join(), /walk/);
   assert.match(swap('bed', { d: 160 }).join(), /Too big|Runs into/);
+});
+
+test('a budget is shared out, and picks change what is left', () => {
+  const none = new Map<number, Found>(), all = cornerLayout.map((_, i) => share(i, cornerLayout, none, 3000)!), sofa = at('sofa');
+  assert.ok(Math.abs(all.reduce((a, b) => a + b) - 3000) <= 5 * all.length); // each is rounded to 10
+  assert.equal(Math.max(...all), all[sofa]);
+  const picks = new Map([[sofa, found({ price: 1499.99 })], [at('rug'), found()]]);
+  assert.deepEqual(sum(picks, 3000), { spent: 1499.99, unpriced: 1, left: 1500.01 });
+  assert.equal(sum(picks, 1000).left, -499.99);
+  assert.ok(share(at('coffee'), cornerLayout, picks, 3000)! < all[at('coffee')]!);
+  assert.equal(share(sofa, cornerLayout, picks, null), null);
+  assert.deepEqual(['3000', '$3,000', '3k', '$2.5k', 'lots', '-5', ''].map(parseBudget), [3000, 3000, 3000, 2500, null, null, null]);
+});
+test('picked colors reach the paint and the search', () => {
+  assert.deepEqual(paints({ wall: 'sage', accent: 'dusty pink' }), { wall: '#B4BFA0', accent: '#C99A92', fabric2: '#C99A92', throw: '#C99A92' });
+  assert.deepEqual(paints({ wall: 'no such color' }), {});
+  for (const p of PARTS) assert.equal(new Set(CHOICES[p].of.map(c => c.name)).size, CHOICES[p].of.length);
+  assert.equal(words(PIECES.sofa, 'japandi', { fabric: 'rust' }), 'Japandi rust sofa 88 inch');
+  assert.equal(words(PIECES.armchair, 'japandi', { accent: 'dusty pink' }), 'Japandi dusty pink armchair 28 inch'.replace('28', String(PIECES.armchair.w)));
+  assert.match(question(PIECES.sofa, 'japandi', 'amazon', { fabric: 'rust' }, 830), /about \$830/);
+  assert.doesNotMatch(question(PIECES.sofa, 'japandi', 'amazon'), /Budget/);
+});
+test('a pick kept from an earlier visit still has to be a product page', () => {
+  assert.deepEqual(revive({ ...found({ price: 20, w: 80 }), url: `${A}?tag=x` }), found({ price: 20, w: 80 }));
+  for (const url of ['javascript:alert(1)', 'https://example.com/dp/B0AAAAAAA1', undefined]) assert.equal(revive({ ...found(), url }), null);
+  assert.equal(revive(null), null);
 });

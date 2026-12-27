@@ -113,7 +113,7 @@ export class View {
     this.sun.position.copy(this.center).addScaledVector(this.toSun, 1000).addScaledVector(this.side, x * SUN_SIZE * 1000).addScaledVector(this.over, y * SUN_SIZE * 1000);
     this.sun.shadow.needsUpdate = true;
   }
-  style(id: StyleId) { this.materials.style(id); this.stale = true; this.touch(); }
+  style(id: StyleId, instead: Coat = {}) { this.materials.style(id, instead); this.stale = true; this.touch(); }
   private readonly needs: number[] = [];
   /** Moves the exposure toward what this room needs. Says whether it's still on its way. */
   private adapt(share: number): boolean {

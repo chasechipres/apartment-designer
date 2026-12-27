@@ -34,8 +34,8 @@ export function linear(hex: string): [number, number, number] {
   return [channel(n >> 16), channel(n >> 8 & 255), channel(n & 255)];
 }
 /** What share of light a material sends back, for the bounce. Grain counts as the middle of its two colors. */
-export function albedo(style: Style, m: MaterialName): [number, number, number] {
-  const c = style.paint[m];
+export function albedo(style: Style, m: MaterialName, instead: Partial<Style['paint']> = {}): [number, number, number] {
+  const c = instead[m] ?? style.paint[m];
   if (typeof c === 'string') return linear(c);
   const a = linear(c[0]), b = linear(c[1]);
   return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
