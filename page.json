@@ -1,4 +1,14 @@
 {
   "link": "https://claude.ai/artifact/EDEtEeDN8fmFXZS6FXjPkv",
-  "build": "c82f6fbf"
+  "build": "473a5e15",
+  "uses": {
+    "sample": {
+      "webSearch": true
+    },
+    "ui": {
+      "claims": [
+        "comment"
+      ]
+    }
+  }
 }

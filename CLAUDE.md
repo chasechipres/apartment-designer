@@ -44,6 +44,7 @@ and `npm test` fails when that's behind the code.
 - The demo publishes itself: `.github/workflows/pages.yml` runs on every push to `main`, once Pages is turned on.
 - **Every merge that changes what visitors see also updates the Claude page**, in the same sitting: run `npm run page` on
   `main`, publish `dist/index.html` to the page in `page.json`, read the live page back and run `npm run page:check <its build>`.
+- **`uses` in `page.json` is what the live page declares** to Claude, all of it. If a merge changes it, declare it first, then publish.
 - **Same link, same sharing.** Publish a new version of the existing page. Never make a second one, and never change who can open it.
 - **Don't edit the published page by hand.** Change the code, then build and publish again.
 

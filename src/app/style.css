@@ -46,6 +46,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,#room:focus-visible{out
 #note{margin-top:4px;color:var(--quiet);font-size:13px;line-height:18px}#note:empty{display:none}
 #piece .try{margin-top:8px;color:var(--quiet);font-size:13px;line-height:18px}.try a{color:var(--link);font-weight:600}
 #hint{left:50%;bottom:92px;transform:translateX(-50%);padding:10px 16px;white-space:nowrap;pointer-events:none}
+@media(hover:none){#hint span{display:none}}
 #wait{position:absolute;inset:0;display:grid;place-items:center;color:#23241F;padding:24px;text-align:center;pointer-events:none}.open #wait{display:none}
 #trouble:empty{display:none}.failed #opening{display:none}.failed .panel{display:none!important}
 @media (min-width:641px) and (max-width:980px){.sheet,#piece{max-height:calc(100% - 104px)}}

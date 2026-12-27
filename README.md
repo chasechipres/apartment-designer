@@ -8,7 +8,7 @@ It's early, and it's one room on purpose. Once this room works well, it grows to
 
 ## What works now
 
-- **Walk in.** Drag to look, tap the floor to walk there, or use the arrow keys or WASD. Pinch or scroll to zoom.
+- **Walk in.** Drag to look, with either mouse button, tap the floor to walk there, or use the arrow keys or WASD. Pinch or scroll to zoom.
 - **Three styles:** Japandi, mid-century and Scandinavian change the colors, the picture on the wall and the light that bounces off them.
 - **Colors** for the walls, the sofa, the wood and the pillows, on top of a style. The search asks for them by name. New walls change the
   light in the whole room, which is measured again in the background.
@@ -51,6 +51,9 @@ every build has a short name. The page shows it in Settings, and `page.json` say
 npm run page                  # builds the page and writes its name to page.json; the tests fail if you forget
 npm run page:check 1a2b3c4d   # is this, from the live page's Settings, the right one?
 ```
+
+`uses` in `page.json` is what the page asks of Claude: a search with the web, and no Comment button. Commenting works by clicking on the
+page, so it most likely is what kept a left drag from turning the view there.
 
 ## What you need to run it
 

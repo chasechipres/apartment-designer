@@ -13,13 +13,18 @@ export class Walk {
   constructor(canvas: HTMLElement, camera: THREE.PerspectiveCamera, floor: Floor, at: Point, look: [number, number, number]) {
     this.camera = camera; this.floor = floor; this.at = floor.near(...at);
     this.yaw = Math.atan2(-(look[0] - this.at[0]), -(look[2] - this.at[1])); this.tilt = Math.atan2(look[1] - EYES, Math.hypot(look[0] - this.at[0], look[2] - this.at[1]));
+    const page = canvas.ownerDocument;
+    // A press belongs to the room. Left alone, the browser can start selecting text or dragging the selection, and then it cancels the pointer.
+    for (const kind of ['mousedown', 'dragstart', 'selectstart', 'contextmenu']) canvas.addEventListener(kind, e => e.preventDefault());
     canvas.addEventListener('pointerdown', e => {
+      e.preventDefault(); canvas.focus({ preventScroll: true });
       canvas.setPointerCapture(e.pointerId); this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.fingers.size === 1) { this.from = { x: e.clientX, y: e.clientY, time: e.timeStamp, far: false }; this.drift = { yaw: 0, tilt: 0 }; } else { this.from.far = true; this.spread = this.apart(); }
     });
     canvas.addEventListener('pointermove', e => {
       const f = this.fingers.get(e.pointerId);
       if (!f) return;
+      if (e.pointerType === 'mouse' && !e.buttons) { this.fingers.delete(e.pointerId); return; } // let go where this page couldn't see it
       const dx = e.clientX - f.x, dy = e.clientY - f.y;
       f.x = e.clientX; f.y = e.clientY;
       if (this.fingers.size > 1) { const now = this.apart(); this.magnify(now / (this.spread || now)); this.spread = now; return; }
@@ -34,9 +39,9 @@ export class Walk {
     };
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
     canvas.addEventListener('wheel', e => { e.preventDefault(); this.magnify(Math.exp(-e.deltaY * .0012)); }, { passive: false });
-    canvas.addEventListener('keydown', e => { const k = KEYS[e.code]; if (!k || e.metaKey || e.ctrlKey || e.altKey) return; e.preventDefault(); this.keys.add(k); this.way = []; this.first(); });
-    canvas.addEventListener('keyup', e => { const k = KEYS[e.code]; if (k) this.keys.delete(k); });
-    canvas.addEventListener('blur', () => this.keys.clear());
+    page.addEventListener('keydown', e => { const k = KEYS[e.code]; if (!k || (e.target !== canvas && e.target !== page.body) || e.metaKey || e.ctrlKey || e.altKey) return; e.preventDefault(); this.keys.add(k); this.way = []; this.first(); });
+    page.addEventListener('keyup', e => { const k = KEYS[e.code]; if (k) this.keys.delete(k); });
+    canvas.addEventListener('blur', () => this.keys.clear()); page.defaultView?.addEventListener('blur', () => this.keys.clear());
     this.place();
   }
   private first() { this.onFirst?.(); this.onFirst = undefined; }
