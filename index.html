@@ -5,7 +5,7 @@
 <title>Apartment designer</title>
 <meta name="claude:search" content="A furnished living room in 3D that you walk through. Drag to look, tap the floor to walk, tap a piece of furniture to find real ones like it and try them in the room, and switch the decor between Japandi, mid-century and Scandinavian.">
 <meta name="description" content="Walk through a furnished living room in 3D, change its style, and find where to buy each piece.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232F5B43'/%3E%3Cpath d='M16 6v13M16 19L6 25M16 19l10 6' fill='none' stroke='%23E9E2D4' stroke-width='2.2' stroke-linecap='round'/%3E%3Ccircle cx='22.5' cy='12' r='4' fill='%23F3C969'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/src/app/style.css">
 </head>
@@ -26,11 +26,24 @@
 <label for="budget">Budget</label><input id="budget" inputmode="decimal" autocomplete="off" placeholder="$3,000" aria-describedby="budget-bad sum"><p id="budget-bad" class="bad" role="alert" hidden>Type an amount, like $3,000.</p>
 <p id="sum" role="status"></p>
 <ul id="things"></ul>
+<h3>Your copy</h3>
+<p class="quiet">Your changes are kept in this browser, and nobody else sees them. To have the same room on your phone and your computer, copy it on one and open it on the other. The copy has your picks and budget in it too.</p>
+<div class="pair"><button id="copy" type="button">Copy my apartment</button><button id="undo" type="button">Undo</button></div>
+<form id="code-form"><label for="code">Open a copied apartment</label><div class="field"><input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste it here"><button type="submit">Open</button></div></form>
+<p id="carried" role="status"></p>
+<button id="reset" type="button">Start over</button>
 <button class="done" type="button">Done</button>
 </section>
 <section class="panel sheet" id="colors" aria-labelledby="colors-name" hidden>
 <h2 id="colors-name" tabindex="-1">Colors</h2>
 <div id="rows"></div>
+<button class="done" type="button">Done</button>
+</section>
+<section class="panel sheet" id="ask" aria-labelledby="ask-name" hidden>
+<h2 id="ask-name" tabindex="-1">Change this room</h2>
+<form id="ask-form"><div class="field"><input id="wish" aria-label="What to change" autocomplete="off" maxlength="500" enterkeyhint="send" placeholder="Move the lamp to the window"><button id="send" type="submit">Send</button></div></form>
+<div id="talk" role="log" aria-live="polite" aria-relevant="additions text"></div>
+<p class="quiet">Claude does this on your own plan. Only your copy of the room changes.</p>
 <button class="done" type="button">Done</button>
 </section>
 <section class="panel" id="piece" aria-labelledby="name" hidden>
@@ -41,7 +54,7 @@
 <p class="try" hidden><a class="page" target="_blank" rel="noopener noreferrer">Try it with Claude</a>: where web search is on, it finds close matches with prices and shows them in this room.</p>
 </section>
 <p class="panel" id="hint">Drag to look, tap the floor to walk<span>. Right-drag or arrow keys move you</span></p>
-<div class="panel" id="bar"><div id="styles" role="group" aria-label="Style"></div><button id="colors-open" type="button" aria-expanded="false" aria-controls="colors"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5c3 3.6 5 6 5 8.7a5 5 0 0 1-10 0c0-2.700 2-5.100 5-8.700z"/></svg><span>Colors</span></button></div>
+<div class="panel" id="bar"><button id="ask-open" type="button" aria-expanded="false" aria-controls="ask" hidden>Ask for a change<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button><div id="styles" role="group" aria-label="Style"></div><button id="colors-open" type="button" aria-expanded="false" aria-controls="colors"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5c3 3.6 5 6 5 8.7a5 5 0 0 1-10 0c0-2.700 2-5.100 5-8.700z"/></svg><span>Colors</span></button></div>
 <script type="module" src="/src/app/main.ts"></script>
 </body>
 </html>

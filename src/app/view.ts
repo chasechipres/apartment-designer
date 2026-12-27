@@ -4,7 +4,7 @@ import { float, mix, renderOutput, screenUV, smoothstep, texture, uniform, uv, v
 import { AFTERNOON } from '../light/bake.ts';
 import type { Part } from '../scene/apartment.ts';
 import { CEILING, blocks } from '../scene/shell.ts';
-import type { StyleId } from '../scene/styles.ts';
+import { STYLES, type StyleId } from '../scene/styles.ts';
 import type { Apartment } from '../plan/types.ts';
 import { makeMaterials, type Coat, type Textures } from './materials.ts';
 
@@ -113,7 +113,11 @@ export class View {
     this.sun.position.copy(this.center).addScaledVector(this.toSun, 1000).addScaledVector(this.side, x * SUN_SIZE * 1000).addScaledVector(this.over, y * SUN_SIZE * 1000);
     this.sun.shadow.needsUpdate = true;
   }
-  style(id: StyleId, instead: Coat = {}) { this.materials.style(id, instead); this.stale = true; this.touch(); }
+  style(id: StyleId, instead: Coat = {}) {
+    this.materials.style(id, instead);
+    const wall = instead.wall ?? STYLES[id].paint.wall; // shows in the hair-thin seams where walls meet, which stood out as a light line on dark walls
+    this.scene.background = new THREE.Color(typeof wall === 'string' ? wall : wall[1]).multiplyScalar(.35);
+    this.stale = true; this.touch(); }
   private readonly needs: number[] = [];
   /** Moves the exposure toward what this room needs. Says whether it's still on its way. */
   private adapt(share: number): boolean {

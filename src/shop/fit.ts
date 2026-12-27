@@ -18,21 +18,30 @@ const say = (p: Problem, now?: Placed): string => {
     case 'chair': return 'Too little room to pull out a chair';
   }
 };
-/** What this swap would break that worked before. Nothing means it fits. */
-export function troubles(a: Apartment, layout: Placed[], index: number, now: Placed): string[] {
-  const next = layout.map((p, i) => i === index ? now : p), before = new Set(check(a, layout).map(p => say(p, layout[index]))), out = check(a, next).map(p => say(p, now)).filter(s => !before.has(s));
-  // inside this room, from its first doorway to the others and to the windows, on a path wide enough to walk every day, if there was one
-  const room = a.rooms.find(({ rect: r }) => now.x > r.x && now.x < r.x + r.w && now.y > r.y && now.y < r.y + r.h)?.rect;
-  if (room && now.piece.kind !== 'rug' && !out.length) {
-    const inside = (g: Rect): Point[] => { // a step into the room from an opening in its wall
-      const x = g.x + g.w / 2, y = g.y + g.h / 2, step = PATH + 3;
-      return g.w < g.h ? (y > room.y && y < room.y + room.h ? (Math.abs(g.x + g.w - room.x) < 1 ? [[room.x + step, y]] : Math.abs(g.x - room.x - room.w) < 1 ? [[room.x + room.w - step, y]] : []) : [])
-        : x > room.x && x < room.x + room.w ? (Math.abs(g.y + g.h - room.y) < 1 ? [[x, room.y + step]] : Math.abs(g.y - room.y - room.h) < 1 ? [[x, room.y + room.h - step]] : []) : [];
-    };
-    const was = new Floor(a, layout, PATH), is = new Floor(a, next, PATH), [start, ...spots] = [...a.doors.map(d => d.gap), ...a.openings, ...a.windows].flatMap(inside).map(s => was.near(...s));
-    // the same spots have to be there still, and not just one nearby on this side of the piece
-    if (start && spots.some(s => { if (!was.way(start, s).length) return false; const end = is.way(start, s).at(-1); return !end || Math.hypot(end[0] - s[0], end[1] - s[1]) > 12; })) out.push('Leaves less than 30 inches to walk past');
-  }
-  if (!wayIn(a, now.piece).fits && wayIn(a, layout[index]!.piece).fits) out.push('May not go through the front door');
-  return [...new Set(out)];
+/** Looks for what a change would break that works in the room as it `was`. */
+export function checker(a: Apartment, was: Placed[]) {
+  const before = new Map<Placed | undefined, Set<string>>();
+  let paths: { room: Rect; start: Point | undefined; spots: Point[]; floor: Floor } | undefined;
+  /** `next` is the whole room after the change, `now` the piece that changed, and `old` what it was. Nothing means it fits. */
+  return (next: Placed[], now: Placed, old?: Placed): string[] => {
+    if (!before.has(old)) before.set(old, new Set(check(a, was).map(p => say(p, old))));
+    const out = check(a, next).map(p => say(p, now)).filter(s => !before.get(old)!.has(s));
+    // inside this room, from its first doorway to the others and to the windows, on a path wide enough to walk every day, if there was one
+    const room = a.rooms.find(({ rect: r }) => now.x > r.x && now.x < r.x + r.w && now.y > r.y && now.y < r.y + r.h)?.rect;
+    if (room && now.piece.kind !== 'rug' && !out.length) {
+      const inside = (g: Rect): Point[] => { // a step into the room from an opening in its wall
+        const x = g.x + g.w / 2, y = g.y + g.h / 2, step = PATH + 3;
+        return g.w < g.h ? (y > room.y && y < room.y + room.h ? (Math.abs(g.x + g.w - room.x) < 1 ? [[room.x + step, y]] : Math.abs(g.x - room.x - room.w) < 1 ? [[room.x + room.w - step, y]] : []) : [])
+          : x > room.x && x < room.x + room.w ? (Math.abs(g.y + g.h - room.y) < 1 ? [[x, room.y + step]] : Math.abs(g.y - room.y - room.h) < 1 ? [[x, room.y + room.h - step]] : []) : [];
+      };
+      if (paths?.room !== room) { const floor = new Floor(a, was, PATH), [start, ...spots] = [...a.doors.map(d => d.gap), ...a.openings, ...a.windows].flatMap(inside).map(s => floor.near(...s)); paths = { room, floor, start, spots: start ? spots.filter(s => floor.way(start, s).length) : [] }; }
+      const { start, spots } = paths, is = new Floor(a, next, PATH);
+      // the same spots have to be there still, and not just one nearby on this side of the piece
+      if (start && spots.some(s => { const end = is.way(start, s).at(-1); return !end || Math.hypot(end[0] - s[0], end[1] - s[1]) > 12; })) out.push('Leaves less than 30 inches to walk past');
+    }
+    if (!wayIn(a, now.piece).fits && (!old || wayIn(a, old.piece).fits)) out.push('May not go through the front door');
+    return [...new Set(out)];
+  };
 }
+/** What putting another piece in this one's place would break. */
+export const troubles = (a: Apartment, layout: Placed[], index: number, now: Placed) => checker(a, layout)(layout.map((p, i) => i === index ? now : p), now, layout[index]);

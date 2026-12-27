@@ -21,6 +21,6 @@ export type PieceKind = 'sofa' | 'armchair' | 'coffee' | 'tv' | 'rug' | 'lamp' |
   | 'sideboard' | 'plant';
 /** Real size: `w` along its back, `d` front to back, `h` tall. `legs` is how much shorter it gets with the legs off. */
 export type Shape = 'round' | 'oval' | 'rectangular';
-export interface Piece { kind: PieceKind; name: string; w: number; d: number; h: number; legs?: number; shape?: Shape }
+export interface Piece { kind: PieceKind; name: string; w: number; d: number; h: number; legs?: number; shape?: Shape; /** Its own color, like `dark green #2F4A3A`, in place of the style's. */ color?: string }
 /** A piece on the plan. x and y are its center, `turn` is clockwise degrees, and 0 has its back to the top of the plan. */
 export interface Placed { piece: Piece; x: number; y: number; turn: number }

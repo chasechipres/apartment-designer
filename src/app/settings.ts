@@ -1,19 +1,34 @@
-// What someone chose, kept in this browser: shops, style, colors, budget and picks. A browser that keeps nothing starts fresh each time.
-import { CHOICES, PARTS, type Colors } from '../scene/colors.ts';
-import { STYLE_ORDER } from '../scene/home.ts';
-import type { StyleId } from '../scene/styles.ts';
-import { revive, type Found, type Shops } from '../shop/links.ts';
+// What someone chose, kept in this browser: the shops, and their own version of the room with the steps back. A browser that keeps nothing
+// starts fresh each time.
+import type { Shops } from '../shop/links.ts';
+import { fresh, read, write, type Mine } from './mine.ts';
 
-export interface Settings { shops: Shops; style: StyleId; colors: Colors; budget: number | null; picks: Map<number, Found> }
-const KEY = 'apartment-designer settings';
-export function load(pieces: number): Settings {
-  let s: Record<string, unknown> = {};
-  try { s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, unknown>; } catch { /* starts fresh */ }
-  const colors = (s.colors ?? {}) as Record<string, unknown>, picks = (Array.isArray(s.picks) ? s.picks : []) as [number, unknown][];
-  return {
-    shops: s.shops === 'any' ? 'any' : 'amazon', style: STYLE_ORDER.find(id => id === s.style) ?? STYLE_ORDER[0]!, budget: typeof s.budget === 'number' && s.budget > 0 ? s.budget : null,
-    colors: Object.fromEntries(PARTS.flatMap(p => { const c = CHOICES[p].of.find(o => o.name === colors[p]); return c ? [[p, c.name]] : []; })),
-    picks: new Map(picks.flatMap(e => { const found = Array.isArray(e) && Number.isInteger(e[0]) && e[0] >= 0 && e[0] < pieces ? revive(e[1]) : null; return found ? [[e[0], found] as const] : []; })),
-  };
+export interface Settings extends Mine { shops: Shops }
+const KEY = 'apartment-designer settings', BEFORE = 'apartment-designer before', STEPS = 20;
+const get = (key: string): unknown => { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } };
+const put = (key: string, v: unknown) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* it still holds until the page closes */ } };
+
+export class Keeper {
+  readonly settings: Settings; private readonly before: string[]; private now: string;
+  constructor() {
+    const s = (get(KEY) ?? {}) as { shops?: unknown }, before = get(BEFORE);
+    this.settings = { ...read(s).mine, shops: s.shops === 'any' ? 'any' : 'amazon' };
+    this.before = Array.isArray(before) ? before.filter(b => typeof b === 'string').slice(-STEPS) : [];
+    this.now = JSON.stringify(write(this.settings));
+  }
+  /** Saves. If the room is different from last time, that's one step to undo, and this says so. */
+  save(): boolean {
+    const now = JSON.stringify(write(this.settings)), different = now !== this.now;
+    if (different) { this.before.push(this.now); if (this.before.length > STEPS) this.before.shift(); this.now = now; put(BEFORE, this.before); }
+    put(KEY, { shops: this.settings.shops, ...write(this.settings) });
+    return different;
+  }
+  get canUndo() { return this.before.length > 0; }
+  get isFresh() { return this.now === JSON.stringify(write(fresh())); }
+  undo() {
+    const last = this.before.pop();
+    if (last === undefined) return;
+    Object.assign(this.settings, read(JSON.parse(last)).mine);
+    this.now = JSON.stringify(write(this.settings)); put(BEFORE, this.before); this.save();
+  }
 }
-export function save(s: Settings) { try { localStorage.setItem(KEY, JSON.stringify({ ...s, picks: [...s.picks] })); } catch { /* it still holds until the page closes */ } }
