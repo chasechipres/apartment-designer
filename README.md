@@ -4,13 +4,14 @@ Walk through a furnished living room in 3D, change its style, tap a piece, and f
 
 ![A living room in 3D in the afternoon sun: a beige sofa, an oval oak table, a paper lamp and an armchair on a ribbed rug](docs/room.webp)
 
-It's early, and it's one room on purpose. Colors and a budget come next. Once this room works well, it grows to whole apartments, from
-their floor plan.
+It's early, and it's one room on purpose. Once this room works well, it grows to whole apartments, from their floor plan.
 
 ## What works now
 
 - **Walk in.** Drag to look, tap the floor to walk there, or use the arrow keys or WASD. Pinch or scroll to zoom.
 - **Three styles:** Japandi, mid-century and Scandinavian change the colors, the picture on the wall and the light that bounces off them.
+- **Colors** for the walls, the sofa, the wood and the pillows, on top of a style. The search asks for them by name. New walls change the
+  light in the whole room, which is measured again in the background.
 - **Tap a piece and find ones to buy.** On the Claude page, Claude searches the web for products like the drawn one: same kind, shape,
   color and material, and close in size. What looks different is left out, and the panel says how many. Each match has its price and size
   if the listing gave them. The demo opens a shop's own search instead.
@@ -18,11 +19,13 @@ their floor plan.
   again. The small pictures are drawn the same way. They aren't the shop's photos, which can't load inside a Claude page.
 - **Does it fit?** Each match is checked in its spot: walls, other furniture, doors, chairs, 30 inches to walk past, and getting it in
   through the front door. A listing without sizes says so.
-- **One setting for shops.** Amazon only or any shop, for the whole app, kept in the browser. It's behind the button next to the title.
+- **A budget.** The list behind the room's name shows what you picked, what it costs and what's left. Each piece gets a share of what's
+  left, and the search looks for that price.
+- **One setting for shops.** Amazon only or any shop, for the whole app. It's behind the button next to the title. Your picks, colors and
+  budget are kept in the browser too, and go nowhere else.
 
 ## What's next
 
-- **Colors and a budget** for this room, like a palette and $3,000.
 - **More rooms,** then a whole apartment from its floor plan and one length you know, and saved apartments.
 
 ## Two versions, one file
@@ -52,6 +55,7 @@ npm run page:check 1a2b3c4d   # is this, from the live page's Settings, the righ
 ## What you need to run it
 
 A recent browser. It draws with **WebGPU** where the browser has it, and with **WebGL 2** otherwise: the same room, light and controls.
+With neither, it says what's missing.
 Settings says which one is in use, and how many frames a second it manages while you move. It lowers the sharpness
 while you move if frames come too slowly.
 
@@ -109,7 +113,7 @@ its terms forbid links to a product.
 
 Claude reads the price, size, color and material off each listing and compares them with the drawn piece. Price and size are shown as
 Claude reported them, and a missing one stays missing. Prices change, so the shop has the last word. `src/shop/fit.ts` checks each match in
-the room. The search gets the piece, its size and the style, and nothing about you or your home.
+the room. The search gets the piece, its size, the style, its color and about what to spend on it, and nothing about you or your home.
 
 ## Changing it
 

@@ -27,7 +27,7 @@ export class View {
   /** Starts the renderer: WebGPU where the browser has it, WebGL otherwise. */
   static async open(canvas: HTMLCanvasElement, apartment: Apartment, parts: Part[], textures: Textures, forceWebGL = false): Promise<View> {
     const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, forceWebGL, powerPreference: 'high-performance' });
-    await renderer.init();
+    try { await renderer.init(); } catch (e) { throw document.createElement('canvas').getContext('webgl2') ? e : new Error('It needs 3D graphics, which are off or missing here. Try another browser, or turn on graphics acceleration in this one.'); }
     return new View(renderer, apartment, parts, textures);
   }
 
@@ -113,7 +113,7 @@ export class View {
     this.sun.position.copy(this.center).addScaledVector(this.toSun, 1000).addScaledVector(this.side, x * SUN_SIZE * 1000).addScaledVector(this.over, y * SUN_SIZE * 1000);
     this.sun.shadow.needsUpdate = true;
   }
-  style(id: StyleId) { this.materials.style(id); this.stale = true; this.touch(); }
+  style(id: StyleId, instead: Coat = {}) { this.materials.style(id, instead); this.stale = true; this.touch(); }
   private readonly needs: number[] = [];
   /** Moves the exposure toward what this room needs. Says whether it's still on its way. */
   private adapt(share: number): boolean {

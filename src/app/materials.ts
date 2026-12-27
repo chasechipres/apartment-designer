@@ -36,7 +36,6 @@ class RoomReflection extends THREE.LightingNode {
 export type Coat = Partial<Record<MaterialName, string | [light: string, dark: string]>>;
 export function makeMaterials(textures: Textures, room: THREE.Texture, at: THREE.Vector3, low: THREE.Vector3, high: THREE.Vector3) {
   const reflection = new RoomReflection(room, at, low, high), paints = new Map<MaterialName, { light: { value: THREE.Color }; dark: { value: THREE.Color } }>(), made = new Map<MaterialName, THREE.MeshStandardNodeMaterial>();
-  let now: StyleId = 'japandi';
   const art = texture(textures.ink, uv());
   const make = (name: MaterialName) => {
     const look = LOOKS[name], m = new THREE.MeshStandardNodeMaterial({ roughness: look.rough, metalness: look.metal ?? 0, side: look.double ? THREE.DoubleSide : THREE.FrontSide }), light = uniform(new THREE.Color()), dark = uniform(new THREE.Color());
@@ -65,11 +64,9 @@ export function makeMaterials(textures: Textures, room: THREE.Texture, at: THREE
         return own.get(name)!;
       };
     },
-    get now() { return now; },
-    style(id: StyleId) {
-      now = id;
+    style(id: StyleId, instead: Coat = {}) {
       const s = STYLES[id];
-      for (const [name, p] of paints) { const c = s.paint[name]; p.light.value.set(typeof c === 'string' ? c : c[0]); p.dark.value.set(typeof c === 'string' ? c : c[1]); }
+      for (const [name, p] of paints) { const c = instead[name] ?? s.paint[name]; p.light.value.set(typeof c === 'string' ? c : c[0]); p.dark.value.set(typeof c === 'string' ? c : c[1]); }
       art.value = textures[s.art as TextureName];
     },
   };
