@@ -1,5 +1,6 @@
 // The panel for a piece: find products like it, look through them, and try one in the room.
 import type { Coat } from './materials.ts';
+import { drawn as drawnRoom } from './mine.ts';
 import type { Room } from './room.ts';
 import type { View } from './view.ts';
 import { feetAndInches } from '../plan/scale.ts';
@@ -8,7 +9,7 @@ import { alone } from '../scene/apartment.ts';
 import { dollars, share, sum } from '../shop/budget.ts';
 import { searcher, trouble } from '../shop/claude.ts';
 import { replace, troubles } from '../shop/fit.ts';
-import { coat, matches, question, shopSearch, sized, unsaid, type Found } from '../shop/links.ts';
+import { coat, matches, ownCoat, question, shopSearch, sized, unsaid, type Found } from '../shop/links.ts';
 import type { Settings } from './settings.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -18,22 +19,22 @@ interface Result { found: Found; now: Placed; bad: string[] }
 interface Answer { results: Result[]; dropped: number }
 
 export class Shop {
-  private readonly room: Room; private readonly view: View; private readonly first: Placed[]; private readonly kept = new Map<string, Answer>(); private readonly settings: Settings; private readonly changed: () => void;
+  private readonly room: Room; private readonly view: View; private readonly kept = new Map<string, Answer>(); private readonly settings: Settings; private readonly changed: () => void;
   private index: number | null = null; private running: AbortController | null = null; private search: Awaited<ReturnType<typeof searcher>> = null;
   private readonly find = $<HTMLButtonElement>('find'); private readonly own = $<HTMLAnchorElement>('own'); private readonly row = $('row'); private readonly note = $('note'); private readonly buy = $<HTMLAnchorElement>('buy');
 
   /** `changed` runs when a pick does. */
   constructor(room: Room, view: View, settings: Settings, changed: () => void) {
-    this.room = room; this.view = view; this.settings = settings; this.changed = changed; this.first = room.home.layout;
-    for (const [i, f] of settings.picks) room.put(i, this.result(i, f).now, coat(this.first[i]!.piece, f));
+    this.room = room; this.view = view; this.settings = settings; this.changed = changed;
     this.find.onclick = () => void this.run();
     this.row.addEventListener('keydown', e => { const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key], all = [...this.row.querySelectorAll('button')], i = all.indexOf(document.activeElement as HTMLButtonElement); if (step && i >= 0) { e.preventDefault(); all[i + step]?.focus(); all[i + step]?.scrollIntoView({ inline: 'center', block: 'nearest' }); } });
     void searcher().then(s => { this.search = s; this.draw(); });
   }
-  private get key() { const { style, shops, colors } = this.settings; return JSON.stringify([this.index, style, shops, colors]); }
+  private get first() { return drawnRoom(this.settings); }
+  private get key() { const { style, shops, colors } = this.settings, p = this.first[this.index!]!; return JSON.stringify([this.index, style, shops, colors, p.piece]); }
   /** After a new style, color, shop setting or budget. */
   update() { this.halt(); this.draw(); }
-  private result(index: number, found: Found): Result { const { apartment, layout } = this.room.home, old = this.first[index]!, now = replace(apartment, old, sized(old.piece, found)); return { found, now, bad: troubles(apartment, layout, index, now) }; }
+  private result(index: number, found: Found): Result { const { apartment, layout } = this.room.home, old = this.first[index]!, now = replace(apartment, old, sized(old.piece, found)), there = layout.flatMap((p, i) => p && i !== index ? [p] : []), before = layout[index] ?? old; return { found, now, bad: troubles(apartment, [before, ...there], 0, now) }; }
   show(index: number | null) { this.halt(); this.index = index; this.draw(); }
   private halt() { this.running?.abort(); this.running = null; }
 
@@ -57,7 +58,7 @@ export class Shop {
   private card(r: Result | null, on: boolean) {
     const { picks, budget } = this.settings, drawn = this.first[this.index!]!.piece, index = this.index!, li = el('li'), b = el('button') as HTMLButtonElement, img = document.createElement('img');
     b.type = 'button'; b.setAttribute('aria-pressed', String(on)); img.alt = ''; img.width = 384; img.height = 288;
-    const piece = r ? r.now.piece : drawn, paint = (r ? coat(drawn, r.found) : {}) as Coat;
+    const piece = r ? r.now.piece : drawn, paint = (r ? coat(drawn, r.found) : ownCoat(drawn)) as Coat;
     void this.picture(piece, paint).then(src => { img.src = src; });
     b.append(img);
     if (r) {
@@ -68,7 +69,7 @@ export class Shop {
       if (left !== null && r.found.price !== null && r.found.price > left) b.append(el('small', `${dollars(r.found.price - left)} over your budget`, 'bad'));
     } else b.append(el('strong', 'As drawn'), el('span', drawn.name), el('small', size(drawn)));
     b.onclick = () => {
-      if (r) { picks.set(index, r.found); this.room.put(index, r.now, paint); } else { picks.delete(index); this.room.put(index, null); }
+      if (r) picks.set(index, r.found); else picks.delete(index);
       this.changed();
       const at = this.row.scrollLeft, i = [...this.row.children].indexOf(li);
       this.draw(); this.row.scrollLeft = at; const same = this.row.children[i]; same?.querySelector('button')?.focus({ preventScroll: true }); same?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });

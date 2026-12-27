@@ -12,9 +12,9 @@ export function sum(picks: Picks, budget: number | null): Sum {
   return { spent, unpriced: prices.filter(p => p === null).length, left: budget === null ? null : cents(budget - spent) };
 }
 /** About what to spend on this piece: its share of what the other picks leave. Null without a budget. */
-export function share(index: number, layout: Placed[], picks: Picks, budget: number | null): number | null {
+export function share(index: number, layout: (Placed | null)[], picks: Picks, budget: number | null): number | null {
   if (budget === null) return null;
-  const others = new Map([...picks].filter(([i]) => i !== index)), left = Math.max(0, sum(others, budget).left!), open = layout.reduce((n, p, i) => n + (others.has(i) ? 0 : WEIGHT[p.piece.kind]), 0), much = left * WEIGHT[layout[index]!.piece.kind] / open;
+  const others = new Map([...picks].filter(([i]) => i !== index)), left = Math.max(0, sum(others, budget).left!), open = layout.reduce((n, p, i) => n + (!p || others.has(i) ? 0 : WEIGHT[p.piece.kind]), 0), much = left * WEIGHT[layout[index]!.piece.kind] / open;
   return much < 20 ? Math.floor(much) : Math.round(much / 10) * 10;
 }
 export const dollars = (n: number) => `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;

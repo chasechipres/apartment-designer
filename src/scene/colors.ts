@@ -15,7 +15,20 @@ export const CHOICES: Record<Part, { title: string; of: Choice[] }> = {
   accent: { title: 'Pillows and armchair', of: [{ name: 'moss green', paint: '#4A5043' }, { name: 'light blue', paint: '#8FB4CC' }, { name: 'burgundy red', paint: '#7C2A33' }, { name: 'mustard yellow', paint: '#C08A2E' }, { name: 'taupe', paint: '#B9B09E' }, { name: 'dusty pink', paint: '#C99A92' }, { name: 'black', paint: '#2A2724' }] },
 };
 export const PARTS = Object.keys(CHOICES) as Part[];
-export const paintOf = (part: Part, name: string | undefined) => CHOICES[part].of.find(c => c.name === name)?.paint;
+/** Any other color: a name and its hex, like `dark green #2F4A3A`. The name goes in a search. */
+export function tint(v: unknown): { name: string; hex: string; text: string } | null {
+  const m = typeof v === 'string' ? /^([a-z][a-z -]{0,29}?)[ ,(]+(#[0-9a-f]{6})\)?$/i.exec(v.trim()) : null, name = m?.[1]!.toLowerCase() ?? '', hex = m?.[2]!.toUpperCase() ?? '';
+  return m ? { name, hex, text: `${name} ${hex}` } : null;
+}
+export const nameOf = (color: string) => tint(color)?.name ?? color;
+/** The light and the dark of a wood grain around one color. */
+export const grain = (hex: string): [string, string] => { const mix = (k: number) => `#${[1, 3, 5].map(i => Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * k)).toString(16).padStart(2, '0')).join('')}`; return [mix(1.06), mix(.76)]; };
+/** One of the choices by its name, any other color written as above, or null. */
+export const colorFor = (part: Part, v: unknown): string | null => CHOICES[part].of.find(c => typeof v === 'string' && c.name === v.trim().toLowerCase())?.name ?? tint(v)?.text ?? null;
+export function paintOf(part: Part, color: string | undefined): Paint | undefined {
+  const own = tint(color);
+  return own ? (part === 'wood' ? grain(own.hex) : own.hex) : CHOICES[part].of.find(c => c.name === color)?.paint;
+}
 /** The materials that change with these colors. */
 export function paints(c: Colors): Paints {
   const wall = paintOf('wall', c.wall), fabric = paintOf('fabric', c.fabric), wood = paintOf('wood', c.wood), accent = paintOf('accent', c.accent);

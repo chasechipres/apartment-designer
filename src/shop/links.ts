@@ -1,6 +1,6 @@
 // What to search for, which answers may be shown, and how a found product is drawn. Everything here is plain data, so tests run it.
 import type { Piece, PieceKind, Shape } from '../plan/types.ts';
-import type { Colors } from '../scene/colors.ts';
+import { grain, nameOf, tint, type Colors } from '../scene/colors.ts';
 import type { StyleId } from '../scene/styles.ts';
 
 export interface Source { url: string; title: string }
@@ -24,7 +24,7 @@ const LOOKS: Record<PieceKind, { is: string; form: string; of: string; main: 'wo
   dresser: { is: 'dresser', form: 'six drawers in two columns, on short legs', of: 'wood', main: 'wood' }, bookcase: { is: 'open bookcase', form: 'tall and narrow with five open shelves', of: 'wood', main: 'wood' },
   sideboard: { is: 'sideboard', form: 'four plain doors, on short legs', of: 'wood', main: 'wood' }, plant: { is: 'artificial rubber plant', form: 'upright with small oval leaves, in a round ceramic pot', of: 'a pale ceramic pot', main: null },
 };
-const colorOf = (p: Piece, s: StyleId, c: Colors) => { const m = LOOKS[p.kind].main; return m ? (m === 'fabric2' ? c.accent : m === 'fabric' || m === 'wood' ? c[m] : undefined) ?? COLORS[s][m] : ''; };
+const colorOf = (p: Piece, s: StyleId, c: Colors) => { const m = LOOKS[p.kind].main; return m ? nameOf(p.color ?? (m === 'fabric2' ? c.accent : m === 'fabric' || m === 'wood' ? c[m] : undefined) ?? COLORS[s][m]) : ''; };
 const inches = (p: Piece) => p.kind === 'rug' ? `${Math.max(p.w, p.d)} long and ${Math.min(p.w, p.d)} wide` : `${p.w} wide, ${p.d} deep and ${p.h} high`;
 /** The words a person would type to find this piece. */
 export function words(p: Piece, style: StyleId, colors: Colors = {}): string {
@@ -115,13 +115,16 @@ export function revive(v: unknown): Found | null {
 }
 
 /** The piece at the found product's size, as far as its listing says. */
-export const sized = (p: Piece, f: Found): Piece => ({ ...p, w: f.w ?? p.w, d: f.d ?? p.d, h: f.h ?? p.h, ...(p.shape ? { shape: f.shape ?? p.shape } : {}) });
+export const sized = ({ color: _, ...p }: Piece, f: Found): Piece => ({ ...p, w: f.w ?? p.w, d: f.d ?? p.d, h: f.h ?? p.h, ...(p.shape ? { shape: f.shape ?? p.shape } : {}) });
 /** Which sizes the listing left out. */
 export const unsaid = (p: Piece, f: Found) => (['w', 'd', ...(p.kind === 'rug' ? [] : ['h'])] as ('w' | 'd' | 'h')[]).filter(k => f[k] === null);
 /** Paint for the part of the piece that has the main color. Wood keeps a grain. */
-export function coat(p: Piece, f: Found): Record<string, string | [string, string]> {
+export function coat(p: Piece, f: Pick<Found, 'hex' | 'material'>): Record<string, string | [string, string]> {
   const main = LOOKS[p.kind].main;
   if (!main || !f.hex) return {};
-  const mix = (k: number) => `#${[1, 3, 5].map(i => Math.min(255, Math.round(parseInt(f.hex!.slice(i, i + 2), 16) * k)).toString(16).padStart(2, '0')).join('')}`;
-  return { [main]: main === 'wood' && !/fabric|linen|velvet|boucl|leather|metal|glass|marble|stone|lacquer|painted/i.test(f.material ?? '') ? [mix(1.06), mix(.76)] : f.hex };
+  return { [main]: main === 'wood' && !/fabric|linen|velvet|boucl|leather|metal|glass|marble|stone|lacquer|painted/i.test(f.material ?? '') ? grain(f.hex) : f.hex };
 }
+/** Whether a piece has one main color to change. */
+export const paintable = (p: Piece) => LOOKS[p.kind].main !== null;
+/** Paint for a piece with a color of its own. */
+export const ownCoat = (p: Piece) => { const t = tint(p.color); return t ? coat(p, { hex: t.hex, material: null }) : {}; };

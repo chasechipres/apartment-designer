@@ -22,11 +22,13 @@ function flatten(root: THREE.Object3D, piece: number | null): Part[] {
 }
 /** One piece on its own, in the middle of nothing. */
 export const alone = (piece: Placed['piece']): Part[] => flatten(furniture(piece), 0);
-export function build(a: Apartment, placed: Placed[], pictures: Picture[] = [], curtains: number[] = []): Part[] {
+/** `placed` has null where a piece was taken out, so the others keep their number. */
+export function build(a: Apartment, placed: (Placed | null)[], pictures: Picture[] = [], curtains: number[] = []): Part[] {
   const room = shell(a);
   for (const p of pictures) { const f = picture(p.w, p.h); f.position.set(p.x, p.y, p.z); f.rotation.y = p.turn * Math.PI / 180; room.add(f); }
   for (const i of curtains) room.add(...dressed(a.windows[i]!, outdoors(a, a.windows[i]!)));
   return [...flatten(room, null), ...placed.flatMap((p, i) => {
+    if (!p) return [];
     const g = furniture(p.piece);
     g.position.set(p.x, 0, p.y); g.rotation.y = -p.turn * Math.PI / 180;
     return flatten(g, i);

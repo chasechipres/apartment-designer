@@ -63,6 +63,8 @@ export class Walk {
     this.way = []; this.aim = null;
     for (let i = 0; i < steps; i++) if (!this.go((-n * ahead + c * aside) / steps, (-c * ahead - n * aside) / steps)) return; // short steps, so a quick pull can't jump over a table
   }
+  /** The furniture moved: a new floor, and out of the way of anything that landed here. */
+  refloor(floor: Floor) { this.floor = floor; this.at = floor.near(...this.at); this.way = []; this.busy = true; }
   goTo(x: number, y: number) { this.way = this.floor.way(this.at, this.floor.near(x, y)); this.first(); }
   /** Turns to look at something. */
   face(x: number, y: number, z: number, atOnce: boolean) {

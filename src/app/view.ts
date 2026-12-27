@@ -4,7 +4,7 @@ import { float, mix, renderOutput, screenUV, smoothstep, texture, uniform, uv, v
 import { AFTERNOON } from '../light/bake.ts';
 import type { Part } from '../scene/apartment.ts';
 import { CEILING, blocks } from '../scene/shell.ts';
-import type { StyleId } from '../scene/styles.ts';
+import { STYLES, type StyleId } from '../scene/styles.ts';
 import type { Apartment } from '../plan/types.ts';
 import { makeMaterials, type Coat, type Textures } from './materials.ts';
 
@@ -15,6 +15,7 @@ export interface Quality { kind: 'WebGPU' | 'WebGL'; width: number; height: numb
 export class View {
   readonly camera = new THREE.PerspectiveCamera(56, 1, 2, 3000); readonly pieces: THREE.Mesh[] = [];
   onFrame: (() => void) | undefined;
+  private readonly seams = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); // about as bright as the walls, for the hairlines between grids
   private readonly apartment: Apartment;
   private readonly renderer: THREE.WebGPURenderer; private readonly scene = new THREE.Scene(); private readonly sun = new THREE.DirectionalLight();
   private readonly parts: { mesh: THREE.Mesh; piece: number | null }[] = [];
@@ -45,8 +46,7 @@ export class View {
     this.probe.position.copy(at); this.scene.add(this.probe);
 
     this.add(parts, n => this.materials.get(n));
-    const unseen = new THREE.MeshBasicMaterial({ color: 0x3a352c, side: THREE.DoubleSide }); // about as bright as a wall, for the hairlines between grids
-    for (const g of blocks(apartment)) { const mesh = new THREE.Mesh(g, unseen); mesh.castShadow = true; mesh.frustumCulled = false; this.scene.add(mesh); }
+    for (const g of blocks(apartment)) { const mesh = new THREE.Mesh(g, this.seams); mesh.castShadow = true; mesh.frustumCulled = false; this.scene.add(mesh); }
     // the view outside, all the way round
     this.center = new THREE.Vector3(apartment.width / 2, CEILING / 2, apartment.depth / 2);
     const outside = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide }), view = texture(textures.outside);
@@ -113,7 +113,12 @@ export class View {
     this.sun.position.copy(this.center).addScaledVector(this.toSun, 1000).addScaledVector(this.side, x * SUN_SIZE * 1000).addScaledVector(this.over, y * SUN_SIZE * 1000);
     this.sun.shadow.needsUpdate = true;
   }
-  style(id: StyleId, instead: Coat = {}) { this.materials.style(id, instead); this.stale = true; this.touch(); }
+  style(id: StyleId, instead: Coat = {}) {
+    this.materials.style(id, instead);
+    const wall = instead.wall ?? STYLES[id].paint.wall, of = (c: string) => new THREE.Color(c), now = of(typeof wall === 'string' ? wall : wall[1]), usual = of('#ECE7DD'), seam = of('#3A352C');
+    this.seams.color.setRGB(seam.r * now.r / usual.r, seam.g * now.g / usual.g, seam.b * now.b / usual.b); // that dark one was picked for this light wall
+    this.stale = true; this.touch();
+  }
   private readonly needs: number[] = [];
   /** Moves the exposure toward what this room needs. Says whether it's still on its way. */
   private adapt(share: number): boolean {

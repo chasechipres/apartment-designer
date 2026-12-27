@@ -3,13 +3,18 @@ import { cornersOf } from '../light/bake.ts';
 import { Floor } from '../plan/path.ts';
 import { SHOWN, STYLE_ORDER, partsOf } from '../scene/home.ts';
 import { STYLES, type StyleId } from '../scene/styles.ts';
+import { asker } from '../shop/claude.ts';
+import { Ask } from './ask.ts';
+import { Carry } from './carry.ts';
 import { List } from './list.ts';
 import { Palette } from './palette.ts';
 import type { Shops } from '../shop/links.ts';
 import { corners, loadTextures, packed } from './assets.ts';
 import { Room } from './room.ts';
-import { load, save } from './settings.ts';
+import { coats, shown } from './mine.ts';
+import { Keeper } from './settings.ts';
 import { Shop } from './shop.ts';
+import { swipe } from './swipe.ts';
 import { CALM, View } from './view.ts';
 import { Walk } from './walk.ts';
 
@@ -23,29 +28,40 @@ async function start() {
   if (cornersOf(parts) !== corners) throw new Error('The measured light belongs to an older room. Run npm run bake.');
   const view = await View.open(canvas, SHOWN.apartment, parts, await loadTextures(), options.has('webgl')), room = new Room(view, SHOWN, parts, packed());
   const walk = new Walk(canvas, view.camera, new Floor(SHOWN.apartment, SHOWN.layout), [172, 152], [34, 40, 58]);
-  room.onSwap = () => { walk.floor = new Floor(SHOWN.apartment, room.home.layout); };
+  room.onChange = () => walk.refloor(new Floor(SHOWN.apartment, room.home.layout.filter(p => p !== null)));
 
   // settings for the whole app
-  const settings = load(SHOWN.layout.length), sheets = ['settings', 'list', 'colors'].map($), openers = { settings: $('gear'), list: $('list-open'), colors: $('colors-open') };
-  const shop = new Shop(room, view, settings, () => { save(settings); list.draw(); }), list = new List(settings, SHOWN.layout, i => pick(i), () => { save(settings); list.draw(); shop.update(); });
-  for (const r of document.querySelectorAll<HTMLInputElement>('input[name=shops]')) { r.checked = r.value === settings.shops; r.onchange = () => { settings.shops = r.value as Shops; save(settings); shop.update(); }; }
+  const keeper = new Keeper(), { settings } = keeper, sheets = ['settings', 'list', 'colors', 'ask'].map($), openers = { settings: $('gear'), list: $('list-open'), colors: $('colors-open'), ask: $('ask-open') };
+  const shop = new Shop(room, view, settings, () => change()), list = new List(settings, i => pick(i), () => change());
+  for (const r of document.querySelectorAll<HTMLInputElement>('input[name=shops]')) { r.checked = r.value === settings.shops; r.onchange = () => { settings.shops = r.value as Shops; keeper.save(); shop.update(); }; }
   type Sheet = keyof typeof openers;
-  let picked: number | null = null;
+  let picked: number | null = null, ask: Ask | null = null;
   const showing = () => sheets.find(s => !s.hidden)?.id as Sheet | undefined;
   const open = (which: Sheet | null, focus = true) => {
     const was = showing();
     for (const s of sheets) { s.hidden = s.id !== which; openers[s.id as Sheet].setAttribute('aria-expanded', String(!s.hidden)); }
-    document.body.classList.toggle('low', which === 'colors' || which === 'list');
-    if (which) { pick(null); hint.hidden = true; const s = sheets.find(q => q.id === which)!; if (focus) s.querySelector<HTMLElement>('h2')!.focus(); if (which !== 'settings' && matchMedia('(max-width:640px)').matches) view.covered = s.offsetHeight / canvas.clientHeight; } else { if (picked === null) view.covered = 0; if (was && focus) openers[was].focus(); }
+    document.body.classList.toggle('low', which !== null && which !== 'settings');
+    if (which) { pick(null); hint.hidden = true; const s = sheets.find(q => q.id === which)!; if (focus) (which === 'ask' && matchMedia('(hover:hover)').matches ? $('wish') : s.querySelector<HTMLElement>('h2')!).focus(); if (which !== 'settings' && matchMedia('(max-width:640px)').matches) view.covered = s.offsetHeight / canvas.clientHeight; } else { if (picked === null) view.covered = 0; if (was && focus) openers[was].focus(); }
+    ask?.draw();
     view.touch();
   };
+  $('fold').onclick = () => open(null);
   for (const [name, b] of Object.entries(openers)) b.onclick = () => open(showing() === name ? null : name as Sheet);
   for (const b of document.querySelectorAll<HTMLElement>('.done')) b.onclick = () => open(null);
 
   const styles = $('styles');
-  const palette = new Palette((part, name) => { if (name) settings.colors[part] = name; else delete settings.colors[part]; paint(); });
-  const paint = () => { room.setStyle(settings.style, { ...settings.colors }); shop.update(); palette.draw(settings.style, settings.colors); save(settings); for (const b of styles.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.value === settings.style)); };
-  const choose = (id: StyleId) => { settings.style = id; settings.colors = {}; paint(); }; // a style sets every color
+  const palette = new Palette((part, name) => { if (name) settings.colors[part] = name; else delete settings.colors[part]; change(); });
+  /** Draws the room and every panel the way the settings say. */
+  const show = () => {
+    room.show(settings.style, settings.colors, shown(settings), coats(settings));
+    if (picked !== null && !room.home.layout[picked]) pick(null);
+    shop.update(); list.draw(); palette.draw(settings.style, settings.colors);
+    for (const b of styles.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.value === settings.style));
+  };
+  /** Shows a change and saves it, as one step to undo. */
+  const change = () => { show(); keeper.save(); carry.draw(); };
+  const carry = new Carry(keeper, change);
+  const choose = (id: StyleId) => { settings.style = id; settings.colors = {}; change(); }; // a style sets every color
   for (const id of STYLE_ORDER) {
     const s = STYLES[id], b = document.createElement('button');
     b.value = id; b.type = 'button';
@@ -59,6 +75,9 @@ async function start() {
     view.covered = low ? panel.offsetHeight / canvas.clientHeight : 0;
     if (low) { const p = room.home.layout[i]!, up = p.piece.kind === 'rug' ? 0 : p.piece.h / 2; walk.face(p.x, up, p.y, CALM); }
   };
+  const phone = matchMedia('(max-width:640px)');
+  for (const s of sheets) if (s.id !== 'settings') swipe(s, () => phone.matches, () => open(null));
+  swipe(panel, () => phone.matches, () => pick(null));
   $('close').onclick = () => { pick(null); canvas.focus(); };
   addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (showing()) open(null); else if (picked !== null) pick(null); });
   const ray = new THREE.Raycaster();
@@ -78,8 +97,22 @@ async function start() {
 
   const fit = () => view.resize(canvas.clientWidth, canvas.clientHeight);
   new ResizeObserver(fit).observe(canvas); fit();
-  new ResizeObserver(() => { if (view.covered && panel.offsetHeight) { view.covered = panel.offsetHeight / canvas.clientHeight; view.touch(); } }).observe(panel);
-  paint();
+  const cover = new ResizeObserver(() => { const s = [panel, ...sheets].find(e => e.offsetHeight); if (view.covered && s) { view.covered = s.offsetHeight / canvas.clientHeight; view.touch(); } });
+  for (const s of [panel, ...sheets]) cover.observe(s);
+  // a phone's keyboard lies over the page, so the panels move up by as much as it covers
+  const seen = window.visualViewport, keys = () => { document.body.style.setProperty('--keys', `${seen!.scale === 1 ? Math.max(0, Math.round(innerHeight - seen!.height - seen!.offsetTop)) : 0}px`); };
+  if (seen) seen.onresize = seen.onscroll = keys;
+  show(); carry.draw();
+  if (await carry.fromLink()) open('list', false);
+  void asker().then(claude => {
+    if (!claude) return;
+    const there = (on: boolean) => { openers.ask.hidden = !on; document.body.classList.toggle('asks', on); };
+    there(true);
+    ask = new Ask({ settings, ask: claude, show, undo: () => { keeper.undo(); change(); }, gone: () => { if (!showing()) open('ask', false); there(false); }, // so nobody misses why the box went
+     
+      save: () => { const different = keeper.save(); carry.draw(); return different; },
+      spot: () => { const { at, yaw } = walk.spot; return { at, to: [at[0] - Math.sin(yaw) * 60, at[1] - Math.cos(yaw) * 60] }; } });
+  });
   if (options.has('offscreen')) view.offscreen();
   let said = '';
   const tell = () => { const q = view.quality, text = `${q.kind}, ${q.width} × ${q.height}${q.fps ? `, ${q.fps} fps` : ''}`; if (text !== said) status.textContent = said = text; };
@@ -91,6 +124,6 @@ async function start() {
   };
   requestAnimationFrame(loop);
   view.onFrame = () => { view.onFrame = undefined; document.body.classList.add('open'); };
-  if (options.has('test')) Object.assign(window, { view, walk, room, pick, choose });
+  if (options.has('test')) Object.assign(window, { view, walk, room, pick, choose, settings });
 }
 start().catch((e: unknown) => { document.body.classList.add('failed'); $('trouble').textContent = `The room can't open in this browser. ${e instanceof Error ? e.message : String(e)}`; });

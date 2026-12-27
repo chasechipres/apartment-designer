@@ -20,10 +20,16 @@ It's early, and it's one room on purpose. Once this room works well, it grows to
   again. The small pictures are drawn the same way. They aren't the shop's photos, which can't load inside a Claude page.
 - **Does it fit?** Each match is checked in its spot: walls, other furniture, doors, chairs, 30 inches to walk past, and getting it in
   through the front door. A listing without sizes says so.
+- **Ask for a change.** On the Claude page, type what you want, like "make it cozier" or "move the lamp to the window", and Claude moves,
+  turns, resizes, recolors, adds or takes out furniture, or changes the colors, style or budget. Everything has to fit, with the front door
+  opening and room to walk. What doesn't fit goes to the closest spot that works, or stays out, and Claude says so.
+  The panel lets a little of the room through. It folds down into the box at the bottom, which then shows when Claude is done.
+  On a phone, swipe it down, like the other panels that open from the bottom.
+- **Your own copy.** All of this changes only your copy, kept in your browser. Undo goes back up to 20 changes, and Start over brings back
+  the room as it was. **Copy my apartment** gives a code, or a link on the demo, that opens the same room on another device.
 - **A budget.** The list behind the room's name shows what you picked, what it costs and what's left. Each piece gets a share of what's
   left, and the search looks for that price.
-- **One setting for shops.** Amazon only or any shop, for the whole app. It's behind the button next to the title. Your picks, colors and
-  budget are kept in the browser too, and go nowhere else.
+- **One setting for shops.** Amazon only or any shop, for the whole app. It's behind the button next to the title. It's kept in the browser too.
 
 ## What's next
 
@@ -37,6 +43,7 @@ It's early, and it's one room on purpose. Once this room works well, it grows to
 | --- | --- | --- |
 | Where | [GitHub Pages](https://chasechipres.github.io/apartment-designer/) | [A page inside Claude](https://claude.ai/artifact/EDEtEeDN8fmFXZS6FXjPkv) |
 | Sign-in | None | Claude |
+| Asking for a change | Not there, since it has no Claude | Claude, on the visitor's own plan |
 | Finding things to buy | A link to Amazon's search or Google Shopping, and one to the Claude page | Claude searches the web, on the visitor's own plan |
 
 Claude's web search only runs for people in the page owner's organization, so anyone else who opens a shared Claude page gets the
@@ -118,6 +125,19 @@ its terms forbid links to a product.
 Claude reads the price, size, color and material off each listing and compares them with the drawn piece. Price and size are shown as
 Claude reported them, and a missing one stays missing. Prices change, so the shop has the last word. `src/shop/fit.ts` checks each match in
 the room. The search gets the piece, its size, the style, its color and about what to spend on it, and nothing about you or your home.
+
+## Asking for a change
+
+`src/app/mine.ts` holds one visitor's copy: only what differs from the room the app opens on. The same form is saved in the browser, undone,
+and packed into a code (`apt1-`, squeezed and written as letters). Pieces go by name, like `sofa` or `lamp 2`, so an old code still works when
+the room changes later. Whatever comes back in is checked value by value: names, sizes, colors, spots inside the room, and links that have to be
+a shop's own product page. What isn't right is left out, and the page says how many things that were.
+
+`src/shop/ask.ts` is what Claude is told, and the three things it can do: `arrange` furniture, change the `look`, set the `budget`. It sends
+numbers and names, never code, and `arrange` tries each piece against the same checks as a product. If one piece has no place, nothing in
+that request happens and Claude gets the reason. Claude sees the room, what you typed, and the last few messages. It doesn't see shop listings.
+
+Web search can't be used in the same call, so finding products stays with the piece you tap.
 
 ## Changing it
 
