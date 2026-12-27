@@ -5,10 +5,10 @@ interface Sample { (input: string, options: { webSearch?: boolean; signal?: Abor
 declare global { interface Window { claude?: { use(name: 'sample'): Promise<Sample | null> } } }
 
 /** Claude with web search, or null where this visitor doesn't have it. Asks the visitor nothing. */
-export async function searcher(): Promise<((question: string, signal: AbortSignal) => Promise<Source[]>) | null> {
+export async function searcher(): Promise<((question: string, signal: AbortSignal) => Promise<{ text: string; sources: Source[] }>) | null> {
   const sample = await window.claude?.use('sample').catch(() => null);
   if (!sample || !(await sample.limits().catch(() => null))?.webSearch) return null;
-  return async (question, signal) => (await sample(question, { webSearch: true, signal })).sources ?? [];
+  return async (question, signal) => { const { text, sources } = await sample(question, { webSearch: true, signal }); return { text, sources: sources ?? [] }; };
 }
 /** What to tell someone when it fails. Null: they stopped it themselves. */
 export function trouble(e: unknown): { say: string; over: boolean } | null {

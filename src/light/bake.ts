@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshBVH } from 'three-mesh-bvh';
+import { outdoors } from '../plan/draft.ts';
 import type { Apartment, Rect } from '../plan/types.ts';
 import type { Part } from '../scene/apartment.ts';
 import { HEAD, SILL, blocks } from '../scene/shell.ts';
@@ -16,23 +17,27 @@ export const LANTERN: [number, number, number] = [1.5, 1.05, .6];
 /** Share of light that goes through thin things. */
 const THIN: Partial<Record<MaterialName, number>> = { curtain: .38, leaf: .3 };
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
-const shared = (n: number) => new SharedArrayBuffer(n);
 
-/** The numbers the workers share. */
-export interface Tables { sun: SharedArrayBuffer; window: SharedArrayBuffer; now: SharedArrayBuffer; next: SharedArrayBuffer; bad: SharedArrayBuffer }
-export const tables = (corners: number, styles: number): Tables => ({ sun: shared(corners * 4), window: shared(corners * 12), now: shared(corners * 12 * styles), next: shared(corners * 12 * styles), bad: shared(corners) });
+/** The numbers the workers fill in together: shared where that's allowed, and passed back and forth in a browser. */
+export interface Tables { sun: ArrayBufferLike; window: ArrayBufferLike; now: ArrayBufferLike; next: ArrayBufferLike; bad: ArrayBufferLike }
+export function tables(corners: number, styles: number, share = false): Tables {
+  const make = (n: number) => share ? new SharedArrayBuffer(n) : new ArrayBuffer(n);
+  return { sun: make(corners * 4), window: make(corners * 12), now: make(corners * 12 * styles), next: make(corners * 12 * styles), bad: make(corners) };
+}
+/** Walls, floors and ceilings are fine grids, so their light can be evened out. */
+export const grids = (parts: Part[]) => Uint8Array.from(parts.flatMap(p => new Array<number>(p.geometry.getAttribute('position').count).fill(p.piece === null && ['wall', 'floor', 'ceiling'].includes(p.material) ? 1 : 0)));
 export const cornersOf = (parts: Part[]) => parts.reduce((n, p) => n + p.geometry.getAttribute('position').count, 0);
 
 export class Bake {
   readonly corners: number;
-  private readonly styles: StyleId[]; private readonly day: Daylight; private readonly windows: Rect[];
+  private readonly styles: StyleId[]; private readonly day: Daylight; private readonly windows: (Rect & { out: -1 | 1 })[];
   private position: Float32Array; private readonly normal: Float32Array; private index: Uint32Array;
   private readonly kind: Uint8Array; private readonly thin: number[]; private readonly glows: boolean[]; private readonly color: Float32Array[]; // by material
   private readonly bvh: MeshBVH; private readonly ray = new THREE.Ray(); private readonly toSun: THREE.Vector3;
   private readonly sun: Float32Array; private readonly window: Float32Array; private readonly now: Float32Array; private readonly next: Float32Array; private readonly bad: Uint8Array;
 
   constructor(a: Apartment, parts: Part[], styles: StyleId[], day: Daylight, t: Tables) {
-    this.styles = styles; this.day = day; this.windows = a.windows; this.toSun = new THREE.Vector3(...day.from).normalize();
+    this.styles = styles; this.day = day; this.windows = a.windows.map(w => ({ ...w, out: outdoors(a, w) })); this.toSun = new THREE.Vector3(...day.from).normalize();
     const n = this.corners = cornersOf(parts), names = [...new Set(parts.map(p => p.material))];
     this.position = new Float32Array(n * 3); this.normal = new Float32Array(n * 3); this.kind = new Uint8Array(n);
     this.index = new Uint32Array(parts.reduce((s, p) => s + p.geometry.index!.count, 0));
@@ -72,7 +77,7 @@ export class Bake {
         const upright = w.w < w.h, long = upright ? w.h : w.w, area = long * (HEAD - SILL) / (across * across);
         for (let s = 0; s < across * across; s++) {
           const jitter = (v * .618034 + s * .381966) % 1, along = ((s % across) + jitter) / across, up = (Math.floor(s / across) + (jitter * 7.13) % 1) / across;
-          const wx = upright ? (w.x < 0 ? w.x : w.x + w.w) : w.x + along * long, wz = upright ? w.y + along * long : (w.y < 0 ? w.y : w.y + w.h), wy = SILL + up * (HEAD - SILL);
+          const wx = upright ? (w.out < 0 ? w.x : w.x + w.w) : w.x + along * long, wz = upright ? w.y + along * long : (w.out < 0 ? w.y : w.y + w.h), wy = SILL + up * (HEAD - SILL);
           const px = this.position[v * 3]!, py = this.position[v * 3 + 1]!, pz = this.position[v * 3 + 2]!;
           let dx = wx - px, dy = wy - py, dz = wz - pz;
           const far = Math.hypot(dx, dy, dz) || 1;
@@ -157,6 +162,27 @@ export class Bake {
     this.now.set(this.next);
   }
 
+  /**
+   * Lights only some corners, in a room whose other corners are lit already: `lit` holds what they have, for one style.
+   * Returns light for the corners in `which`, three numbers each.
+   */
+  touch(lit: Float32Array, all: Uint32Array, share: [number, number] = [0, 1], passes = [16, 80]): Float32Array {
+    const which = all.filter((_, i) => i % share[1] === share[0]); // the first pass does them all, since the second one sees them
+    const mine = new Uint8Array(this.corners);
+    for (const v of all) mine[v] = 1;
+    this.now.set(lit); this.window.fill(0); this.bad.fill(0);
+    for (let v = 0; v < this.corners; v++) this.direct(v, v + 1, mine[v] ? 3 : 0);
+    for (const v of all) for (let c = 0; c < 3; c++) this.now[v * 3 + c] = Math.max(0, lit[v * 3 + c]! - this.window[v * 3 + c]!);
+    for (const [i, rays] of passes.entries()) {
+      this.next.set(this.now);
+      for (const v of i ? which : all) this.gather(v, v + 1, rays, i + 1);
+      this.settle();
+    }
+    const out = new Float32Array(which.length * 3);
+    which.forEach((v, i) => { const through = this.thin[this.kind[v]!]! ? this.sun[v]! * .5 : 0; for (let c = 0; c < 3; c++) out[i * 3 + c] = this.window[v * 3 + c]! + this.now[v * 3 + c]! + through * this.day.sun[c]!; });
+    return out;
+  }
+
   /** Evens out the speckle on walls, floors and ceilings, which are fine grids. Grids that touch count as one. */
   smooth(flat: Uint8Array, rounds: number) {
     const { index, corners, position: p, normal: n } = this, one = new Int32Array(corners), seen = new Map<string, number>(), pairs: number[] = [];
@@ -188,4 +214,33 @@ export function unpack(bytes: Uint8Array): Float32Array {
   const out = new Float32Array(bytes.length / 4 * 3);
   for (let v = 0, o = 0; v < bytes.length; v += 4) { const s = 2 ** (bytes[v + 3]! - 128) / 255; out[o++] = bytes[v]! * s; out[o++] = bytes[v + 1]! * s; out[o++] = bytes[v + 2]! * s; }
   return out;
+}
+/** Evens out the speckle in light from few rays: each corner in `which` moves toward its neighbors that face the same way. Changes `lit`. */
+export function even(parts: Part[], lit: Float32Array, which: Uint32Array, rounds = 4) {
+  const start: number[] = [], mine = new Map<number, number>(), one = new Map<string, number>(), pairs: number[] = [];
+  let total = 0;
+  for (const p of parts) { start.push(total); total += p.geometry.getAttribute('position').count; }
+  let part = 0;
+  const facing = new Float32Array(which.length * 3);
+  for (const v of which) { // corners at one spot that face one way count as one
+    while (v >= (start[part + 1] ?? total)) part++;
+    const g = parts[part]!.geometry, i = v - start[part]!, at = g.getAttribute('position'), n = g.getAttribute('normal'), k = `${part} ${Math.round(at.getX(i) * 20)},${Math.round(at.getY(i) * 20)},${Math.round(at.getZ(i) * 20)} ${Math.round(n.getX(i) * 2)},${Math.round(n.getY(i) * 2)},${Math.round(n.getZ(i) * 2)}`, seen = one.get(k) ?? one.size;
+    one.set(k, seen); mine.set(v, seen); facing.set([n.getX(i), n.getY(i), n.getZ(i)], seen * 3);
+  }
+  const count = one.size, sum = new Float32Array(count * 3), n = new Float32Array(count), now = new Float32Array(count * 3);
+  for (const [v, k] of mine) { n[k]!++; for (let c = 0; c < 3; c++) now[k * 3 + c] = now[k * 3 + c]! + lit[v * 3 + c]!; }
+  for (let k = 0; k < count; k++) for (let c = 0; c < 3; c++) now[k * 3 + c] = now[k * 3 + c]! / n[k]!;
+  parts.forEach((p, i) => {
+    const index = p.geometry.index!;
+    for (let f = 0; f < index.count; f += 3) for (let e = 0; e < 3; e++) {
+      const a = mine.get(start[i]! + index.getX(f + e)), b = mine.get(start[i]! + index.getX(f + (e + 1) % 3));
+      if (a !== undefined && b !== undefined && a !== b && facing[a * 3]! * facing[b * 3]! + facing[a * 3 + 1]! * facing[b * 3 + 1]! + facing[a * 3 + 2]! * facing[b * 3 + 2]! > .8) pairs.push(a, b);
+    }
+  });
+  for (let round = 0; round < rounds; round++) {
+    sum.fill(0); n.fill(0);
+    for (let i = 0; i < pairs.length; i += 2) { const a = pairs[i]!, b = pairs[i + 1]!; n[a]!++; n[b]!++; for (let c = 0; c < 3; c++) { sum[a * 3 + c] = sum[a * 3 + c]! + now[b * 3 + c]!; sum[b * 3 + c] = sum[b * 3 + c]! + now[a * 3 + c]!; } }
+    for (let k = 0; k < count; k++) if (n[k]) for (let c = 0; c < 3; c++) now[k * 3 + c] = now[k * 3 + c]! * .4 + sum[k * 3 + c]! / n[k]! * .6;
+  }
+  for (const [v, k] of mine) for (let c = 0; c < 3; c++) lit[v * 3 + c] = now[k * 3 + c]!;
 }

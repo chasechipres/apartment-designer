@@ -10,10 +10,14 @@ plan, colors, a budget and saved apartments come next.
 
 - **Walk in.** Drag to look, tap the floor to walk there, or use the arrow keys or WASD. Pinch or scroll to zoom.
 - **Three styles:** Japandi, mid-century and Scandinavian change the colors, the picture on the wall and the light that bounces off them.
-- **Tap a piece** to see its size and find ones to buy.
-- **Real links only.** On the Claude page, Claude searches the web, for Amazon only or for any shop, and the page shows just the product
-  pages that came back. Check the size and price at the shop. Everywhere else there's a link that opens Amazon's own search.
-- **Fit checks** for doors, chairs and the way in are written and tested. The app doesn't show them yet.
+- **Tap a piece and find ones to buy.** On the Claude page, Claude searches the web for products like the drawn one: same kind, shape,
+  color and material, and close in size. What looks different is left out, and the panel says how many. Each match has its price and size
+  if the listing gave them. Everywhere else there's a link that opens Amazon's own search.
+- **Try it in the room.** Tap a match and it takes the drawn piece's place at its listed size and color, and the light round it is measured
+  again. The small pictures are drawn the same way. They aren't the shop's photos, which can't load inside a Claude page.
+- **Does it fit?** Each match is checked in its spot: walls, other furniture, doors, chairs, 30 inches to walk past, and getting it in
+  through the front door. A listing without sizes says so.
+- **One setting for shops.** Amazon only or any shop, for the whole app, kept in the browser. It's behind the button next to the title.
 
 ## What's next
 
@@ -35,11 +39,11 @@ Claude's web search only runs for people in the page owner's organization, so an
 Amazon search link too.
 
 A merge that changes what visitors see also updates the Claude page, at the same link and with the same sharing. To catch an old one,
-every build has a short name. The page shows it at the top left, and `page.json` says which one it should be:
+every build has a short name. The page shows it in Settings, and `page.json` says which one it should be:
 
 ```bash
 npm run page                  # builds the page and writes its name to page.json; the tests fail if you forget
-npm run page:check 1a2b3c4d   # is this, from the top left of the live page, the right one?
+npm run page:check 1a2b3c4d   # is this, from the live page's Settings, the right one?
 ```
 
 ## What you need to run it
@@ -50,7 +54,7 @@ while you move if frames come too slowly.
 
 | Tried on | Result |
 | --- | --- |
-| Chromium 158 with WebGL, no graphics card | Works: looking, walking, tapping, styles |
+| Chromium 158 with WebGL, no graphics card | Works: looking, walking, tapping, styles, trying a product (with made-up results) |
 | Chromium 158 with WebGPU, no graphics card | Draws the same room. Tested without a screen |
 | A real phone | Not yet |
 | WebGPU inside the Claude page | Not yet |
@@ -73,7 +77,8 @@ npm test
   Textures, pictures and the trees outside are drawn by `npm run textures`.
 - **Soft light, measured once** (`src/light/`): `npm run bake` sends rays from every corner of every surface, for the sky in the windows,
   the lamps and four bounces, in each style. It takes about a minute and a half. `npm run bake -- --quick` is rougher and takes 15
-  seconds. Run it again after changing the plan, the furniture or the colors.
+  seconds. Run it again after changing the plan, the furniture or the colors. When you try a product, the page measures the light round it
+  itself, in the background (`measure.ts`).
 - **The sun, live** (`src/app/view.ts`): a real shadow, plus one reflection of the room. When you stand still, the page adds up 48
   slightly different frames, so edges get clean and shadows soft, then it stops drawing to save the battery.
 
@@ -84,6 +89,7 @@ npm test
 | File | What it does |
 | --- | --- |
 | `scale.ts` | Turns one length you know into the scale of the whole picture, and reads lengths as people type them |
+| `draft.ts`, `furnish.ts` | Turn a rough plan into straight rooms, and furnish them. Not in the app yet |
 | `checks.ts` | Finds what's wrong: pieces that overlap or stick out, doors that can't open, chairs that can't pull out |
 | `path.ts` | Where a person can stand, and the way round the furniture |
 | `pieces.ts` | The furniture and its sizes, and putting a piece against a wall |
@@ -95,10 +101,13 @@ npm test
 
 ## Where links come from
 
-`src/shop/links.ts` decides which links may be shown. A product link is one that a web search returned, on a shop's own address, for one
-product, with any tracking cut off the end. Nothing is scraped, no link is made up, and prices aren't shown, because they change. IKEA is
-left out because its terms forbid links to a product. The search gets the kind of piece, its size and the style, and nothing about you or
-your home.
+`src/shop/links.ts` writes the search and decides which answers may be shown. A product link is one that the web search returned, on a
+shop's own address, for one product, with any tracking cut off the end. Nothing is scraped and no link is made up. IKEA is left out because
+its terms forbid links to a product.
+
+Claude reads the price, size, color and material off each listing and compares them with the drawn piece. Price and size are shown as
+Claude reported them, and a missing one stays missing. Prices change, so the shop has the last word. `src/shop/fit.ts` checks each match in
+the room. The search gets the piece, its size and the style, and nothing about you or your home.
 
 ## Changing it
 

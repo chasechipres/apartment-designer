@@ -3,17 +3,18 @@ import { chairs } from './checks.ts';
 import { distance, footprint, turnedBox } from './geometry.ts';
 import type { Apartment, Placed, Point } from './types.ts';
 
-const CELL = 3, ROOM = 6; // inches: how fine the floor is cut, and how close a person gets to things (estimate)
+const CELL = 3, NEAR = 6; // inches: how fine the floor is cut, and how close a person gets to things (estimate)
 export class Floor {
   private readonly across: number; private readonly down: number; private readonly free: Uint8Array;
-  constructor(a: Apartment, placed: Placed[]) {
+  /** `room` is how much a person keeps clear on each side: half the width of the path they need. */
+  constructor(a: Apartment, placed: Placed[], room = NEAR) {
     this.across = Math.ceil(a.width / CELL); this.down = Math.ceil(a.depth / CELL); this.free = new Uint8Array(this.across * this.down);
     const open = [...a.rooms.map(r => r.rect), ...a.openings, ...a.doors.filter(d => !d.entry).map(d => d.gap)], stand = (x: number, y: number) => open.some(r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
-    const solid = [...placed.filter(p => p.piece.kind !== 'rug').flatMap(p => [footprint(p), ...chairs(p)]), ...a.fixed.map(f => turnedBox(f.rect.x + f.rect.w / 2, f.rect.y + f.rect.h / 2, f.rect.w, f.rect.h, 0))];
+    const solid = [...placed.filter(p => p.piece.kind !== 'rug').flatMap(p => [footprint(p), ...chairs(p)]), ...a.fixed.map(f => turnedBox(f.rect.x + f.rect.w / 2, f.rect.y + f.rect.h / 2, f.rect.w, f.rect.h, 0))].map(shape => ({ shape, l: Math.min(...shape.map(p => p[0])) - room, r: Math.max(...shape.map(p => p[0])) + room, t: Math.min(...shape.map(p => p[1])) - room, b: Math.max(...shape.map(p => p[1])) + room }));
     for (let j = 0; j < this.down; j++) for (let i = 0; i < this.across; i++) {
-      const x = (i + .5) * CELL, y = (j + .5) * CELL, d = ROOM * .7;
-      const clear = ([[0, 0], [ROOM, 0], [-ROOM, 0], [0, ROOM], [0, -ROOM], [d, d], [-d, d], [d, -d], [-d, -d]] as const).every(([u, v]) => stand(x + u, y + v));
-      if (clear && solid.every(s => distance([[x, y], [x + .1, y], [x, y + .1]], s) > ROOM)) this.free[j * this.across + i] = 1;
+      const x = (i + .5) * CELL, y = (j + .5) * CELL, d = room * .7;
+      const clear = ([[0, 0], [room, 0], [-room, 0], [0, room], [0, -room], [d, d], [-d, d], [d, -d], [-d, -d]] as const).every(([u, v]) => stand(x + u, y + v));
+      if (clear && solid.every(s => x < s.l || x > s.r || y < s.t || y > s.b || distance([[x, y], [x + .1, y], [x, y + .1]], s.shape) > room)) this.free[j * this.across + i] = 1;
     }
   }
   private at(x: number, y: number) { const i = Math.floor(x / CELL), j = Math.floor(y / CELL); return i < 0 || j < 0 || i >= this.across || j >= this.down ? -1 : j * this.across + i; }

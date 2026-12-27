@@ -5,7 +5,7 @@ import { fbm, noise, random } from './noise.ts';
 import { box, cushion, cylinder, geometry, pillow, rod, slab, solid, turned } from './shapes.ts';
 import type { MaterialName } from './styles.ts';
 
-type Size = Pick<Piece, 'w' | 'd' | 'h'>;
+type Size = Pick<Piece, 'w' | 'd' | 'h' | 'shape'>;
 const SIDES = [-1, 1] as const;
 const group = (...parts: THREE.Object3D[]) => { const g = new THREE.Group(); for (const p of parts) g.add(p); return g; };
 const fourLegs = (w: number, d: number, make: (x: number, z: number) => THREE.Object3D) => SIDES.flatMap(a => SIDES.map(b => make(a * w, b * d)));
@@ -59,13 +59,15 @@ function armchair({ w, d }: Size) {
   return g.add(seat, back);
 }
 
-function coffee({ w, d, h }: Size) {
-  const book = box(10.2, .9, 7.8, 'accent', -6.6, h + 1.1, .2, { r: .1 });
+/** How round the corners of a top are, for its shape. */
+const corner = (w: number, d: number, shape: Piece['shape'], less = 0) => shape === 'rectangular' ? 1 : Math.min(w, d) / 2 - .5 - less;
+function coffee({ w, d, h, shape }: Size) {
+  const s = Math.min(1, d / 24, w / 34), at = w * .16, book = box(10.2 * s, .9, 7.8 * s, 'accent', -at + .4, h + 1.1, .2, { r: .1 }), legs = shape === 'rectangular' ? [w / 2 - 3, d / 2 - 3] as const : shape === 'round' ? [w * .3, d * .3] as const : [w / 2 - d * .4, d / 2 - 5] as const;
   book.rotation.y = .16;
-  return group(slab(w, d, 1.5, d / 2 - .5, 'wood', h - 1.5), slab(w - 13, d - 11, .8, 5, 'wood', 5),
-    ...fourLegs(w / 2 - 9.5, d / 2 - 5, (x, z) => rod([x * 1.03, 0, z * 1.06], [x, h - 1.4, z], .7, 'wood', 1)),
-    box(11, 1.1, 8.4, 'paper', -7, h, .5, { r: .1 }), book, turned(BOWL, 'ceramic', 8, h, -1),
-    turned([[0, .1], [1.2, .1], [1.35, 1.4], [1.35, 3], [1.2, 3], [1.15, .5], [0, .4]], 'dark', 14.5, h, 4));
+  return group(slab(w, d, 1.5, corner(w, d, shape), 'wood', h - 1.5), slab(legs[0] * 2 + 1, legs[1] * 2 + 1, .8, corner(legs[0] * 2 + 1, legs[1] * 2 + 1, shape, 1), 'wood', h * .31),
+    ...fourLegs(legs[0], legs[1], (x, z) => rod([x * 1.03, 0, z * 1.06], [x, h - 1.4, z], .7, 'wood', 1)),
+    box(11 * s, 1.1, 8.4 * s, 'paper', -at, h, .5, { r: .1 }), book, turned(BOWL.map(([x, y]) => [x * s, y * s]), 'ceramic', w * .18, h, -1),
+    turned([[0, .1], [1.2, .1], [1.35, 1.4], [1.35, 3], [1.2, 3], [1.15, .5], [0, .4]], 'dark', w * .18 + 4, h, Math.min(d / 2 - 4, 5)));
 }
 
 function lamp({ h }: Size) {
@@ -93,7 +95,7 @@ function bookcase({ w, d, h }: Size) {
   const g = group(), next = random(41), shelves = 5, rise = (h - 4) / shelves;
   for (const s of SIDES) g.add(box(1, h, d, 'wood', s * (w / 2 - .5), 0, 0, { r: .15, turn: true }));
   for (let i = 0; i <= shelves; i++) g.add(box(w - 2, 1, d - .3, 'wood', 0, 3 + i * rise, 0, { r: .12 }));
-  [12, 15, 9, 11, 9].forEach((books, i) => {
+  [12, 15, 9, 11, 9].map(n => Math.floor(n * (w - 3) / 29)).forEach((books, i) => {
     let x = -w / 2 + 1.6;
     const y = 4 + i * rise;
     for (let b = 0; b < books; b++) {
@@ -103,9 +105,9 @@ function bookcase({ w, d, h }: Size) {
     }
   });
   const y = (i: number) => 4 + i * rise;
-  return g.add(turned([[0, .1], [2.4, .1], [3.3, 2.6], [2.6, 5.4], [1.6, 6.2], [1.5, 6], [0, 5]], 'ceramic', 9.5, y(2), .5), box(8.5, 7.5, 9, 'accent', 10.4, y(0), 0, { r: .8 }),
-    turned([[0, .1], [1.8, .1], [2.4, 4], [1.5, 8], [1.7, 8.6], [1.4, 8.4], [0, 7]], 'dark', 9.5, y(4), 0),
-    box(7, 1, 5.4, 'book0', 10.8, y(3), .4, { r: .1 }), box(6.4, .9, 5, 'book1', 10.6, y(3) + 1, .3, { r: .1 }), box(6, 1.1, 5, 'book2', 11, y(3) + 1.9, .5, { r: .1 }));
+  return g.add(turned([[0, .1], [2.4, .1], [3.3, 2.6], [2.6, 5.4], [1.6, 6.2], [1.5, 6], [0, 5]], 'ceramic', w * .3, y(2), .5), box(8.5, 7.5, Math.min(9, d - 2), 'accent', w * .325, y(0), 0, { r: .8 }),
+    turned([[0, .1], [1.8, .1], [2.4, 4], [1.5, 8], [1.7, 8.6], [1.4, 8.4], [0, 7]], 'dark', w * .3, y(4), 0),
+    box(7, 1, 5.4, 'book0', w * .34, y(3), .4, { r: .1 }), box(6.4, .9, 5, 'book1', w * .33, y(3) + 1, .3, { r: .1 }), box(6, 1.1, 5, 'book2', w * .345, y(3) + 1.9, .5, { r: .1 }));
 }
 
 function plant({ h }: Size) {
@@ -135,12 +137,12 @@ function chair() {
   const rail = new THREE.CatmullRomCurve3([[-9.4, 28.5, -4], [-7, 29.4, -8.2], [0, 29.8, -9.8], [7, 29.4, -8.2], [9.4, 28.5, -4]].map(q => new THREE.Vector3(...q)));
   return g.add(solid(new THREE.TubeGeometry(rail, 28, 1, 10), 'wood'));
 }
-function table({ w, h }: Size) {
-  const g = group(slab(w, w, 1.4, w / 2 - .2, 'wood', h - 1.4), turned(BOWL.map(([x, y]) => [x * 1.28, y * 1.15]), 'ceramic', 0, h, 0));
+function table({ w, d, h, shape }: Size) {
+  const box4 = shape === 'rectangular', g = group(slab(w, d, 1.4, corner(w, d, shape, -.3), 'wood', h - 1.4), turned(BOWL.map(([x, y]) => [x * 1.28, y * 1.15]), 'ceramic', 0, h, 0));
   for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2 + .785, c = chair(), turn = i * Math.PI / 2;
-    g.add(rod([Math.cos(a) * 15, 0, Math.sin(a) * 15], [Math.cos(a) * 11.5, h - 1.4, Math.sin(a) * 11.5], .8, 'wood', 1.2));
-    c.position.set(Math.sin(turn) * 27, 0, Math.cos(turn) * 27); c.rotation.y = turn + Math.PI;
+    const a = i * Math.PI / 2 + .785, c = chair(), turn = i * Math.PI / 2, x = Math.sign(Math.cos(a)) * (w / 2 - 3), z = Math.sign(Math.sin(a)) * (d / 2 - 3), out = (i % 2 ? w : d) / 2 + 6;
+    g.add(box4 ? rod([x, 0, z], [x, h - 1.4, z], .9, 'wood', 1.2) : rod([Math.cos(a) * w * .36, 0, Math.sin(a) * d * .36], [Math.cos(a) * w * .27, h - 1.4, Math.sin(a) * d * .27], .8, 'wood', 1.2));
+    c.position.set(Math.sin(turn) * out, 0, Math.cos(turn) * out); c.rotation.y = turn + Math.PI;
     g.add(c);
   }
   return g;
@@ -181,7 +183,7 @@ function sideboard({ w, d, h }: Size) {
   for (let i = 0; i < 4; i++) g.add(box(w / 4 - .8, h - 9, .5, 'wood', (i - 1.5) * w / 4, 8, d / 2 + .1, { r: .15, size: 36 }));
   return g;
 }
-const rug = ({ w, d }: Size) => group(box(w, .55, d, 'rug', 0, .02, 0, { r: .25, size: 40, step: 3 }));
+const rug = ({ w, d, shape }: Size) => group(shape === 'round' ? slab(w, d, .55, corner(w, d, shape, -.4), 'rug', .02, 40) : box(w, .55, d, 'rug', 0, .02, 0, { r: .25, size: 40, step: 3 }));
 
 const MAKE: Record<PieceKind, (size: Size) => THREE.Group> = { sofa, armchair, coffee, tv, rug, lamp, table, desk, bed, nightstand, dresser, bookcase, sideboard, plant };
 export const furniture = (piece: Piece): THREE.Group => MAKE[piece.kind](piece);

@@ -1,27 +1,36 @@
 import * as THREE from 'three/webgpu';
 import { cornersOf } from '../light/bake.ts';
-import { feetAndInches } from '../plan/scale.ts';
 import { Floor } from '../plan/path.ts';
-import { STYLE_ORDER, apartment, layout, parts } from '../scene/shown.ts';
+import { SHOWN, STYLE_ORDER, partsOf } from '../scene/home.ts';
 import { STYLES, type StyleId } from '../scene/styles.ts';
+import type { Shops } from '../shop/links.ts';
 import { corners, loadTextures, packed } from './assets.ts';
+import { Room } from './room.ts';
+import { load, save } from './settings.ts';
 import { Shop } from './shop.ts';
-import { View } from './view.ts';
+import { CALM, View } from './view.ts';
 import { Walk } from './walk.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const canvas = $<HTMLCanvasElement>('room'), status = $('status'), hint = $('hint'), card = $('piece'), options = new URLSearchParams(location.search);
+const canvas = $<HTMLCanvasElement>('room'), status = $('status'), hint = $('hint'), panel = $('piece'), options = new URLSearchParams(location.search);
 $('build').textContent = __BUILD__;
 
 async function start() {
-  const scene = parts();
-  if (cornersOf(scene) !== corners) throw new Error('The measured light belongs to an older room. Run npm run bake.');
-  const view = await View.open(canvas, apartment, scene, packed(), await loadTextures(), options.has('webgl'));
-  const walk = new Walk(canvas, view.camera, new Floor(apartment, layout), [172, 152], [34, 40, 58]);
+  const parts = partsOf(SHOWN);
+  if (cornersOf(parts) !== corners) throw new Error('The measured light belongs to an older room. Run npm run bake.');
+  const view = await View.open(canvas, SHOWN.apartment, parts, await loadTextures(), options.has('webgl')), room = new Room(view, SHOWN, parts, packed());
+  const walk = new Walk(canvas, view.camera, new Floor(SHOWN.apartment, SHOWN.layout), [172, 152], [34, 40, 58]);
+  room.onSwap = () => { walk.floor = new Floor(SHOWN.apartment, room.home.layout); };
 
-  const styles = $('styles'), shop = new Shop();
-  let chosen: StyleId = STYLE_ORDER[0]!, picked: number | null = null;
-  const choose = (id: StyleId) => { chosen = id; view.style(id); for (const b of styles.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.value === chosen)); if (picked !== null) shop.show(layout[picked]!.piece, id); };
+  // settings for the whole app
+  const settings = load(), shop = new Shop(room, view, settings.shops), sheet = $('settings');
+  for (const r of sheet.querySelectorAll<HTMLInputElement>('input[name=shops]')) { r.checked = r.value === settings.shops; r.onchange = () => { settings.shops = r.value as Shops; save(settings); shop.use(settings.shops); }; }
+  const open = (on: boolean) => { sheet.hidden = !on; $('gear').setAttribute('aria-expanded', String(on)); if (on) sheet.querySelector<HTMLInputElement>('input:checked')?.focus(); else $('gear').focus(); };
+  $('gear').onclick = () => { if (sheet.hidden) pick(null); open(Boolean(sheet.hidden)); };
+  $('done').onclick = () => open(false);
+
+  const styles = $('styles');
+  const choose = (id: StyleId) => { room.setStyle(id); shop.setStyle(id); for (const b of styles.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.value === id)); };
   for (const id of STYLE_ORDER) {
     const s = STYLES[id], b = document.createElement('button');
     b.value = id; b.type = 'button';
@@ -30,19 +39,19 @@ async function start() {
     styles.append(b);
   }
 
-  const pick = (i: number | null) => {
-    picked = i; view.pick(i); card.hidden = i === null; hint.hidden = true;
-    if (i === null) { shop.show(null, chosen); return; }
-    const { piece } = layout[i]!;
-    $('name').textContent = piece.name; $('size').textContent = `${feetAndInches(piece.w)} wide, ${feetAndInches(piece.d)} deep, ${piece.h < 2 ? 'flat' : `${feetAndInches(piece.h)} high`}`;
-    shop.show(piece, chosen);
+  let picked: number | null = null;
+  const pick = (i: number | null) => { picked = i; view.pick(i); panel.hidden = i === null; document.body.classList.toggle('picked', i !== null); if (i !== null) { sheet.hidden = true; hint.hidden = true; } shop.show(i);
+    const low = matchMedia('(max-width:640px)').matches && i !== null;
+    view.covered = low ? panel.offsetHeight / canvas.clientHeight : 0;
+    if (low) { const p = room.home.layout[i]!, up = p.piece.kind === 'rug' ? 0 : p.piece.h / 2; walk.face(p.x, up, p.y, CALM); }
   };
   $('close').onclick = () => { pick(null); canvas.focus(); };
-  addEventListener('keydown', e => { if (e.key === 'Escape' && picked !== null) pick(null); });
+  addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!sheet.hidden) open(false); else if (picked !== null) pick(null); });
   const ray = new THREE.Raycaster();
   walk.onTap = (x, y) => {
+    if (!sheet.hidden) { open(false); return; }
     const box = canvas.getBoundingClientRect();
-    view.camera.clearViewOffset();
+    view.frameUp();
     ray.setFromCamera(new THREE.Vector2((x - box.left) / box.width * 2 - 1, 1 - (y - box.top) / box.height * 2), view.camera);
     const hit = ray.intersectObjects(view.pieces, false)[0];
     if (!hit) return;
@@ -55,10 +64,11 @@ async function start() {
 
   const fit = () => view.resize(canvas.clientWidth, canvas.clientHeight);
   new ResizeObserver(fit).observe(canvas); fit();
-  choose(chosen);
+  new ResizeObserver(() => { if (view.covered && panel.offsetHeight) { view.covered = panel.offsetHeight / canvas.clientHeight; view.touch(); } }).observe(panel);
+  choose(STYLE_ORDER[0]!);
   if (options.has('offscreen')) view.offscreen();
   let said = '';
-  const tell = () => { const q = view.quality, text = `${q.kind}, ${q.width} × ${q.height}${q.fps ? `, ${q.fps} frames a second moving` : ''}${view.settled ? ', sharp' : ''}`; if (text !== said) status.textContent = said = text; };
+  const tell = () => { const q = view.quality, text = `${q.kind}, ${q.width} × ${q.height}${q.fps ? `, ${q.fps} fps` : ''}`; if (text !== said) status.textContent = said = text; };
   let last = performance.now();
   const loop = (now: number) => {
     requestAnimationFrame(loop);
@@ -67,6 +77,6 @@ async function start() {
   };
   requestAnimationFrame(loop);
   view.onFrame = () => { view.onFrame = undefined; document.body.classList.add('open'); };
-  if (options.has('test')) Object.assign(window, { view, walk, pick, choose });
+  if (options.has('test')) Object.assign(window, { view, walk, room, pick, choose });
 }
 start().catch((e: unknown) => { document.body.classList.add('failed'); $('trouble').textContent = `The room can't open in this browser. ${e instanceof Error ? e.message : String(e)}`; });

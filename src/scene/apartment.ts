@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Apartment, Placed } from '../plan/types.ts';
+import { outdoors } from '../plan/draft.ts';
 import { furniture } from './furniture.ts';
 import { dressed, picture, shell } from './shell.ts';
 import type { MaterialName } from './styles.ts';
@@ -20,10 +21,12 @@ function flatten(root: THREE.Object3D, piece: number | null): Part[] {
   });
   return [...by].map(([material, list]) => ({ piece, material, geometry: mergeGeometries(list)! }));
 }
+/** One piece on its own, in the middle of nothing. */
+export const alone = (piece: Placed['piece']): Part[] => flatten(furniture(piece), 0);
 export function build(a: Apartment, placed: Placed[], pictures: Picture[] = [], curtains: number[] = []): Part[] {
   const room = shell(a);
   for (const p of pictures) { const f = picture(p.w, p.h); f.position.set(p.x, p.y, p.z); f.rotation.y = p.turn * Math.PI / 180; room.add(f); }
-  for (const i of curtains) room.add(...dressed(a.windows[i]!));
+  for (const i of curtains) room.add(...dressed(a.windows[i]!, outdoors(a, a.windows[i]!)));
   return [...flatten(room, null), ...placed.flatMap((p, i) => {
     const g = furniture(p.piece);
     g.position.set(p.x, 0, p.y); g.rotation.y = -p.turn * Math.PI / 180;

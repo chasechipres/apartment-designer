@@ -6,7 +6,8 @@ import type { Point } from '../plan/types.ts';
 const EYES = 60, STROLL = 62; // inches, and inches a second: a person's eyes and an easy walk (estimates)
 export class Walk {
   onTap: ((x: number, y: number) => void) | undefined; onFirst: (() => void) | undefined;
-  private readonly camera: THREE.PerspectiveCamera; private readonly floor: Floor; private at: Point; private yaw: number; private tilt: number; private way: Point[] = []; private zoom = 1;
+  floor: Floor;
+  private readonly camera: THREE.PerspectiveCamera; private at: Point; private yaw: number; private tilt: number; private way: Point[] = []; private zoom = 1;
   private readonly keys = new Set<string>(); private readonly fingers = new Map<number, { x: number; y: number }>(); private from = { x: 0, y: 0, time: 0, far: false }; private spread = 0; private drift = { yaw: 0, tilt: 0 }; private busy = true;
 
   constructor(canvas: HTMLElement, camera: THREE.PerspectiveCamera, floor: Floor, at: Point, look: [number, number, number]) {
@@ -41,8 +42,15 @@ export class Walk {
   private first() { this.onFirst?.(); this.onFirst = undefined; }
   private apart() { const [a, b] = [...this.fingers.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; }
   private magnify(by: number) { this.zoom = Math.min(2.6, Math.max(1, this.zoom * by)); this.camera.zoom = this.zoom; this.camera.updateProjectionMatrix(); this.busy = true; }
-  private turn(yaw: number, tilt: number) { this.yaw += yaw / this.zoom; this.tilt = Math.min(1.2, Math.max(-1.2, this.tilt + tilt / this.zoom)); this.busy = true; }
+  private turn(yaw: number, tilt: number) { this.aim = null; this.yaw += yaw / this.zoom; this.tilt = Math.min(1.2, Math.max(-1.2, this.tilt + tilt / this.zoom)); this.busy = true; }
   goTo(x: number, y: number) { this.way = this.floor.way(this.at, this.floor.near(x, y)); this.first(); }
+  /** Turns to look at something. */
+  face(x: number, y: number, z: number, atOnce: boolean) {
+    const dx = x - this.at[0], dz = z - this.at[1], spin = Math.atan2(-dx, -dz) - this.yaw;
+    this.aim = { yaw: this.yaw + Math.atan2(Math.sin(spin), Math.cos(spin)), tilt: Math.atan2(y - EYES, Math.hypot(dx, dz)) }; this.drift = { yaw: 0, tilt: 0 };
+    if (atOnce) { this.yaw = this.aim.yaw; this.tilt = this.aim.tilt; this.aim = null; this.busy = true; }
+  }
+  private aim: { yaw: number; tilt: number } | null = null;
   get spot(): { at: Point; yaw: number } { return { at: this.at, yaw: this.yaw }; }
   private place() {
     this.camera.position.set(this.at[0], EYES, this.at[1]); this.camera.rotation.set(this.tilt, this.yaw, 0, 'YXZ'); this.camera.updateMatrixWorld();
@@ -53,6 +61,7 @@ export class Walk {
     let moved = this.busy;
     this.busy = false;
     if (!this.fingers.size && Math.hypot(this.drift.yaw, this.drift.tilt) > .0004) { const keep = Math.exp(-s * 7); this.turn(this.drift.yaw * s * 45, this.drift.tilt * s * 45); this.drift.yaw *= keep; this.drift.tilt *= keep; moved = true; }
+    if (this.aim) { const { yaw, tilt } = this.aim, k = 1 - Math.exp(-s * 7); this.yaw += (yaw - this.yaw) * k; this.tilt += (tilt - this.tilt) * k; if (Math.hypot(yaw - this.yaw, tilt - this.tilt) < .002) this.aim = null; moved = true; }
     const go = (dx: number, dy: number) => { // slides along what's in the way
       const [x, y] = this.at;
       if (this.floor.canStand(x + dx, y + dy)) this.at = [x + dx, y + dy]; else if (this.floor.canStand(x + dx, y)) this.at = [x + dx, y]; else if (this.floor.canStand(x, y + dy)) this.at = [x, y + dy]; else return;

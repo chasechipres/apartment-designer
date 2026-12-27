@@ -1,6 +1,7 @@
 // Walls, floor, ceiling, windows and the built-in pieces, straight from the plan. Only faces that a room can see are made.
 import * as THREE from 'three';
-import type { Apartment, Rect } from '../plan/types.ts';
+import { outdoors } from '../plan/draft.ts';
+import type { Apartment, Fixed, Rect } from '../plan/types.ts';
 import { fbm } from './noise.ts';
 import { box, geometry, rod, solid, turned } from './shapes.ts';
 import type { MaterialName } from './styles.ts';
@@ -12,11 +13,11 @@ const STEP = 4; // inches between the corners where light is stored
 type Kind = 'out' | 'room' | 'open' | 'door' | 'window' | 'wall';
 const inside = (x: number, y: number, r: Rect) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
 function kindAt(a: Apartment, x: number, y: number): Kind {
-  if (x < -WALL || y < -WALL || x > a.width + WALL || y > a.depth + WALL) return 'out';
   if (a.rooms.some(r => inside(x, y, r.rect))) return 'room';
   if (a.openings.some(r => inside(x, y, r))) return 'open';
   if (a.doors.some(d => inside(x, y, d.gap))) return 'door';
-  return a.windows.some(r => inside(x, y, r)) ? 'window' : 'wall';
+  if (a.windows.some(r => inside(x, y, r))) return 'window';
+  return a.rooms.some(({ rect: r }) => x > r.x - WALL && x < r.x + r.w + WALL && y > r.y - WALL && y < r.y + r.h + WALL) ? 'wall' : 'out';
 }
 const isSolid = (k: Kind, y: number) => k === 'wall' || (k === 'window' && (y < SILL || y > HEAD)) || (k === 'door' && y > DOOR) || (k === 'open' && y > OPENING);
 
@@ -42,11 +43,17 @@ class Faces { // flat faces cut into a grid, all with one material
 }
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-export function shell(a: Apartment): THREE.Group {
-  const group = new THREE.Group(), xs = new Set([-WALL, a.width + WALL]), ys = new Set([-WALL, a.depth + WALL]);
+/** The plan cut along every edge in it, and what each piece is. */
+function cut(a: Apartment) {
+  const xs = new Set<number>(), ys = new Set<number>();
   for (const r of [...a.rooms.map(q => q.rect), ...a.openings, ...a.doors.map(d => d.gap), ...a.windows]) { xs.add(r.x); xs.add(r.x + r.w); ys.add(r.y); ys.add(r.y + r.h); }
-  const X = [...xs].sort((p, q) => p - q), Y = [...ys].sort((p, q) => p - q), levels = [0, SILL, DOOR, HEAD, OPENING, CEILING];
+  for (const { rect: r } of a.rooms) { xs.add(r.x - WALL); xs.add(r.x + r.w + WALL); ys.add(r.y - WALL); ys.add(r.y + r.h + WALL); }
+  const X = [...xs].sort((p, q) => p - q), Y = [...ys].sort((p, q) => p - q);
   const cell = (i: number, j: number): Kind => i < 0 || j < 0 || i >= X.length - 1 || j >= Y.length - 1 ? 'out' : kindAt(a, (X[i]! + X[i + 1]!) / 2, (Y[j]! + Y[j + 1]!) / 2);
+  return { X, Y, cell };
+}
+export function shell(a: Apartment): THREE.Group {
+  const group = new THREE.Group(), { X, Y, cell } = cut(a), levels = [0, SILL, DOOR, HEAD, OPENING, CEILING];
   const walls = new Faces(70, STEP), floor = new Faces(56, 3), ceiling = new Faces(70, 6), trim = new Faces(24, 8);
   for (let i = 0; i < X.length - 1; i++) for (let j = 0; j < Y.length - 1; j++) {
     const k = cell(i, j), x = X[i]!, y = Y[j]!, w = X[i + 1]! - x, d = Y[j + 1]! - y;
@@ -73,8 +80,8 @@ export function shell(a: Apartment): THREE.Group {
   }
   group.add(walls.mesh('wall'), floor.mesh('floor'), ceiling.mesh('ceiling'), trim.mesh('trim'));
   for (const r of a.rooms) if (r.kind === 'bath') group.add(box(r.rect.w, .3, r.rect.h, 'tile', r.rect.x + r.rect.w / 2, 0, r.rect.y + r.rect.h / 2, { r: .05, step: 5 }));
-  for (const w of a.windows) group.add(windowFrame(w));
-  for (const f of a.fixed) group.add(...builtIn(f.kind, f.rect));
+  for (const w of a.windows) group.add(windowFrame(w, outdoors(a, w)));
+  for (const f of a.fixed) group.add(...builtIn(f));
   for (const d of a.doors) { // the way in is shut, the others stand open a hair short of the wall
     const t = d.entry ? 0 : 88 * Math.PI / 180, dir = [d.closed[0] * Math.cos(t) + d.open[0] * Math.sin(t), d.closed[1] * Math.cos(t) + d.open[1] * Math.sin(t)] as const;
     const leaf = box(d.width - .6, 79, 1.5, 'trim', d.hinge[0] + dir[0] * d.width / 2, .3, d.hinge[1] + dir[1] * d.width / 2, { r: .1, step: 8 });
@@ -86,36 +93,35 @@ export function shell(a: Apartment): THREE.Group {
 
 /** The walls and roof as thick blocks behind the faces people see. They keep the sun out of the seams. */
 export function blocks(a: Apartment): THREE.BufferGeometry[] {
-  const out: THREE.BufferGeometry[] = [], add = (x: number, y: number, z: number, w: number, h: number, d: number) => out.push(new THREE.BoxGeometry(w, h, d).translate(x + w / 2, y + h / 2, z + d / 2));
-  const { width: w, depth: d } = a, T = 10, gap = 1.5, hole = 5; // the gaps keep them off the faces people see
-  add(-T, CEILING + gap, -T, w + 2 * T, 6, d + 2 * T); add(-T, -8, -T, w + 2 * T, 8 - gap, d + 2 * T);
-  const side = (upright: boolean, at: number, long: number) => {
-    let from = -T;
-    const block = (start: number, end: number, low: number, high: number) => { if (end > start && high > low) { if (upright) add(at, low, start, T - gap, high - low, end - start); else add(start, low, at, end - start, high - low, T - gap); } };
-    for (const r of a.windows.filter(r => (upright ? r.w < r.h && (r.x < 0) === (at < 0) : r.w >= r.h && (r.y < 0) === (at < 0))).sort((p, q) => upright ? p.y - q.y : p.x - q.x)) {
-      const start = upright ? r.y : r.x, end = start + (upright ? r.h : r.w);
-      block(from, start - hole, -8, CEILING + 6); block(start - hole, end + hole, -8, SILL - hole); block(start - hole, end + hole, HEAD + hole, CEILING + 6);
-      from = end + hole;
-    }
-    block(from, long + T, -8, CEILING + 6);
-  };
-  side(true, -T, d); side(true, w + gap, d); side(false, -T, w); side(false, d + gap, w);
+  const out: THREE.BufferGeometry[] = [], { X, Y, cell } = cut(a), gap = 1.5; // the gap keeps them off the faces people see
+  const add = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => { if (x1 - x0 > .1 && y1 - y0 > .1 && z1 - z0 > .1) out.push(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)); };
+  for (let i = 0; i < X.length - 1; i++) for (let j = 0; j < Y.length - 1; j++) {
+    const k = cell(i, j);
+    if (k === 'out') continue;
+    add(X[i]!, X[i + 1]!, CEILING + gap, CEILING + 6, Y[j]!, Y[j + 1]!); add(X[i]!, X[i + 1]!, -8, -gap, Y[j]!, Y[j + 1]!);
+    if (k !== 'wall' && k !== 'window' && k !== 'door') continue;
+    // back off only from what people can see: a room, or the opening in this wall
+    const by = (q: Kind) => q === k || q === 'out' ? 0 : q === 'wall' ? (k === 'wall' ? 0 : -gap) : k === 'wall' && q !== 'room' ? 4 : gap, x0 = X[i]! + by(cell(i - 1, j)), x1 = X[i + 1]! - by(cell(i + 1, j)), z0 = Y[j]! + by(cell(i, j - 1)), z1 = Y[j + 1]! - by(cell(i, j + 1));
+    if (k === 'wall') add(x0, x1, -8, CEILING + 6, z0, z1);
+    if (k === 'window') { add(x0, x1, -8, SILL - 4, z0, z1); add(x0, x1, HEAD + 4, CEILING + 6, z0, z1); }
+    if (k === 'door') add(x0, x1, DOOR + gap, CEILING + 6, z0, z1);
+  }
   return out;
 }
 
-function windowFrame(w: Rect): THREE.Group {
+function windowFrame(w: Rect, out: -1 | 1): THREE.Group {
   const upright = w.w < w.h, long = upright ? w.h : w.w, g = new THREE.Group(), look = { r: .12 };
   g.add(box(long, 1.6, 3, 'trim', 0, SILL, 0, look), box(long, 1.6, 3, 'trim', 0, HEAD - 1.6, 0, look));
   for (const x of [-long / 2 + .8, 0, long / 2 - .8]) g.add(box(1.6, HEAD - SILL - 3.2, 2.6, 'trim', x, SILL + 1.6, 0, look));
   if (long > 66) for (const x of [-long / 4, long / 4]) g.add(box(.8, HEAD - SILL - 3.2, 1.4, 'trim', x, SILL + 1.6, 0, look));
-  const inward = (upright ? w.x : w.y) < 0 ? 1 : -1;
+  const inward = -out;
   g.add(box(long + 3, 1, 4.6, 'trim', 0, SILL - .6, inward * 3, look));
   g.position.set(w.x + w.w / 2, 0, w.y + w.h / 2);
   if (upright) g.rotation.y = Math.PI / 2;
   return g;
 }
 
-function builtIn(kind: Apartment['fixed'][number]['kind'], r: Rect): THREE.Object3D[] {
+function builtIn({ kind, rect: r, back = 'left' }: Fixed): THREE.Object3D[] {
   const at = (m: MaterialName, h: number, low = 0, inset = 0) => box(r.w - inset, h, r.h - inset, m, r.x + r.w / 2, low, r.y + r.h / 2, { r: .2, size: 30 });
   switch (kind) {
     case 'counter': return [at('wood', 31, 3.6, 1), at('counter', 1.4, 34.6)];
@@ -125,8 +131,12 @@ function builtIn(kind: Apartment['fixed'][number]['kind'], r: Rect): THREE.Objec
     case 'tub': return [at('white', 19), at('tile', .4, 18.8, 7)];
     case 'vanity': return [at('wood', 30, 2), at('counter', 1.6, 32)];
     case 'washer': return [at('white', 38, .4, 1)];
-    case 'toilet': return [box(8, 30, r.h, 'white', r.x + 4, 0, r.y + r.h / 2, { r: 1.4 }),
-      turned([[0, 0], [4.6, 0], [5, 6], [8, 14], [8.4, 16], [0, 16.4]], 'white', r.x + 18, 0, r.y + r.h / 2)];
+    case 'toilet': {
+      const g = new THREE.Group(), across = back === 'left' || back === 'right' ? r.h : r.w, long = back === 'left' || back === 'right' ? r.w : r.h;
+      g.add(box(8, 30, across, 'white', 4 - long / 2, 0, 0, { r: 1.4 }), turned([[0, 0], [4.6, 0], [5, 6], [8, 14], [8.4, 16], [0, 16.4]], 'white', 18 - long / 2, 0, 0));
+      g.position.set(r.x + r.w / 2, 0, r.y + r.h / 2); g.rotation.y = { left: 0, top: -Math.PI / 2, right: Math.PI, bottom: Math.PI / 2 }[back];
+      return [g];
+    }
   }
 }
 
@@ -142,8 +152,8 @@ export function curtain(long: number, h: number, seed: number): THREE.Mesh {
   return solid(geometry(position, uv, index), 'curtain');
 }
 /** Curtains on both sides of a window, on a rod that runs past it. */
-export function dressed(w: Rect): THREE.Object3D[] {
-  const upright = w.w < w.h, start = upright ? w.y : w.x, end = start + (upright ? w.h : w.w), wall = upright ? (w.x < 0 ? 2.6 : w.x - 2.6) : (w.y < 0 ? 2.6 : w.y - 2.6);
+export function dressed(w: Rect, out: -1 | 1): THREE.Object3D[] {
+  const upright = w.w < w.h, start = upright ? w.y : w.x, end = start + (upright ? w.h : w.w), wall = out < 0 ? (upright ? w.x + w.w : w.y + w.h) + 2.6 : (upright ? w.x : w.y) - 2.6;
   const cloths = [start - 6, end + 6].map(at => { const c = curtain(13, 93, at); if (upright) { c.position.set(wall, .6, at); c.rotation.y = Math.PI / 2; } else c.position.set(at, .6, wall); return c; });
   return [...cloths, upright ? rod([wall, 94.4, start - 14], [wall, 94.4, end + 14], .5, 'metal') : rod([start - 14, 94.4, wall], [end + 14, 94.4, wall], .5, 'metal')];
 }

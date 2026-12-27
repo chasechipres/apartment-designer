@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { cornersOf, unpack } from '../src/light/bake.ts';
 import { Floor } from '../src/plan/path.ts';
-import { STYLE_ORDER, apartment, layout, parts } from '../src/scene/shown.ts';
+import { SHOWN, STYLE_ORDER, partsOf } from '../src/scene/home.ts';
+
+const { apartment, layout } = SHOWN, parts = () => partsOf(SHOWN);
 
 test('the measured light belongs to the room as it is now', () => {
   const light = JSON.parse(readFileSync(new URL('../assets/light.json', import.meta.url), 'utf8')) as { corners: number; styles: Record<string, string> };

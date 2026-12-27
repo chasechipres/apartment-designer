@@ -1,14 +1,14 @@
-import type { Piece, PieceKind, Placed, Rect } from './types.ts';
+import type { Piece, PieceKind, Placed, Rect, Wall } from './types.ts';
 
 /** One size for each piece in the examples. Typical sizes, by eye, not any product's. */
 export const PIECES: Record<PieceKind, Piece> = {
   sofa: { kind: 'sofa', name: 'Sofa', w: 88, d: 37, h: 33, legs: 4 },
   armchair: { kind: 'armchair', name: 'Armchair', w: 31, d: 32, h: 31 },
-  coffee: { kind: 'coffee', name: 'Coffee table', w: 44, d: 24, h: 16 },
+  coffee: { kind: 'coffee', name: 'Coffee table', w: 44, d: 24, h: 16, shape: 'oval' },
   tv: { kind: 'tv', name: 'TV stand', w: 60, d: 16, h: 20 },
-  rug: { kind: 'rug', name: 'Rug', w: 120, d: 96, h: .5 },
+  rug: { kind: 'rug', name: 'Rug', w: 120, d: 96, h: .5, shape: 'rectangular' },
   lamp: { kind: 'lamp', name: 'Floor lamp', w: 14, d: 14, h: 60 },
-  table: { kind: 'table', name: 'Dining table', w: 42, d: 42, h: 30 },
+  table: { kind: 'table', name: 'Dining table', w: 42, d: 42, h: 30, shape: 'round' },
   desk: { kind: 'desk', name: 'Desk', w: 55, d: 28, h: 29 },
   bed: { kind: 'bed', name: 'Queen bed', w: 63, d: 84, h: 44 },
   nightstand: { kind: 'nightstand', name: 'Nightstand', w: 20, d: 16, h: 24 },
@@ -18,7 +18,6 @@ export const PIECES: Record<PieceKind, Piece> = {
   plant: { kind: 'plant', name: 'Plant', w: 16, d: 16, h: 48 },
 };
 
-export type Wall = 'top' | 'right' | 'bottom' | 'left';
 /** Puts a piece's back against a wall. `at` is where that wall is, `start` where the piece begins along it. */
 export function against(kind: PieceKind, wall: Wall, at: number, start: number): Placed {
   const piece = PIECES[kind], along = start + piece.w / 2, out = piece.d / 2;

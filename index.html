@@ -10,16 +10,18 @@
 <body>
 <canvas id="room" tabindex="0" role="application" aria-label="The living room in 3D. Arrow keys or W A S D to move, drag to look around."></canvas>
 <div id="wait"><p id="opening">Opening the room</p><p id="trouble" role="alert"></p></div>
-<div class="panel" id="title"><h1>Corner one-bed</h1><p id="status">Starting</p><p>Build <span id="build"></span></p></div>
+<div class="panel" id="title"><div><h1>Corner one-bed</h1><p id="status">Starting</p></div><button id="gear" type="button" aria-label="Settings" aria-expanded="false" aria-controls="settings"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></svg></button></div>
+<section class="panel" id="settings" aria-labelledby="settings-name" hidden>
+<h2 id="settings-name">Settings</h2>
+<fieldset id="shops"><legend>Find furniture at</legend><label><input type="radio" id="shops-amazon" name="shops" value="amazon"> Amazon only</label><label><input type="radio" id="shops-any" name="shops" value="any"> Any shop</label></fieldset>
+<p>Build <span id="build"></span></p>
+<button id="done" type="button">Done</button>
+</section>
 <section class="panel" id="piece" aria-labelledby="name" hidden>
 <header><div aria-live="polite"><h2 id="name"></h2><p id="size"></p></div><button id="close" type="button" aria-label="Close"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"/></svg></button></header>
-<div id="live" hidden>
-<div id="filter" role="group" aria-label="Shops"><button type="button" value="amazon">Amazon only</button><button type="button" value="any">Any shop</button></div>
-<button id="find" type="button">Find real ones to buy</button>
-<ul id="finds"></ul>
+<ul id="row" aria-label="Products like it" hidden></ul>
+<div id="acts"><a id="buy" class="main" target="_blank" rel="noopener noreferrer" hidden></a><button id="find" type="button" hidden></button><a id="own" target="_blank" rel="noopener noreferrer"></a></div>
 <p id="note" role="status"></p>
-</div>
-<a id="own" target="_blank" rel="noopener noreferrer">Search Amazon for one like it</a>
 </section>
 <p class="panel" id="hint">Drag to look, tap the floor to walk</p>
 <div class="panel" id="styles" role="group" aria-label="Style"></div>

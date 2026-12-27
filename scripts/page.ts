@@ -1,7 +1,7 @@
 // Keeps the Claude page in step. page.json says which build the page has to show.
 //   npm run page               builds the page and writes its build down
 //   npm run page:check         is page.json up to date with the code?
-//   npm run page:check 1a2b3c4d   ...and is that the build the live page shows, at its top left?
+//   npm run page:check 1a2b3c4d   ...and is that the build the live page shows, in its Settings?
 import { readFileSync, writeFileSync } from 'node:fs';
 import { buildId } from './build-id.ts';
 

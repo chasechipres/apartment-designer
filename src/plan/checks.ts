@@ -18,8 +18,7 @@ interface Solid { name: string; shape: Polygon; owner?: Placed }
 export function chairs(p: Placed): Polygon[] {
   if (p.piece.kind === 'desk') return [turnedBox(p.x, p.y, DESK_CHAIR, DESK_CHAIR, p.turn, 0, p.piece.d / 2 + 11)];
   if (p.piece.kind !== 'table') return [];
-  const out = p.piece.w / 2 + 9;
-  return [0, 90, 180, 270].map(turn => turnedBox(p.x, p.y, CHAIR, CHAIR, p.turn + turn, 0, out));
+  return [0, 90, 180, 270].map(turn => turnedBox(p.x, p.y, CHAIR, CHAIR, p.turn + turn, 0, (turn % 180 ? p.piece.w : p.piece.d) / 2 + 9));
 }
 const flat = (p: Placed) => p.piece.kind === 'rug'; // things stand on a rug and doors pass over it
 
@@ -68,13 +67,13 @@ export function check(apartment: Apartment, placed: Placed[]): Problem[] {
   // a chair needs room behind the table edge to pull out
   for (const p of placed.filter(q => q.piece.kind === 'table')) for (const other of placed) {
     if (other === p || flat(other)) continue;
-    const room = distance(roundTable(p), footprint(other));
+    const room = distance(p.piece.shape === 'rectangular' ? footprint(p) : roundTable(p), footprint(other));
     if (room < PULL_OUT) found.push({ type: 'chair', piece: p, near: other.piece.name, room });
   }
   return found;
 }
 const roundTable = (p: Placed): Polygon => Array.from({ length: 24 }, (_, i) =>
-  [p.x + p.piece.w / 2 * Math.cos(i * Math.PI / 12), p.y + p.piece.w / 2 * Math.sin(i * Math.PI / 12)] as Point);
+  { const a = i * Math.PI / 12, t = p.turn * Math.PI / 180, u = p.piece.w / 2 * Math.cos(a), v = p.piece.d / 2 * Math.sin(a); return [p.x + u * Math.cos(t) - v * Math.sin(t), p.y + u * Math.sin(t) + v * Math.cos(t)] as Point; });
 
 export type WayIn = { fits: true; legsOff: boolean } | { fits: false; door: number };
 /** Whether a piece goes through the entry door on its side, end first: its two smaller sizes against the door's width. */
