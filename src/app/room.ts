@@ -1,6 +1,7 @@
 // The room as it's drawn now, against the one the app opens on. Keeps the light in step.
 import { even, unpack } from '../light/bake.ts';
 import { Measure } from '../light/measure.ts';
+import { firstLight, key, type Light } from '../light/quick.ts';
 import { footprint } from '../plan/geometry.ts';
 import type { Placed } from '../plan/types.ts';
 import type { Part } from '../scene/apartment.ts';
@@ -11,12 +12,10 @@ import type { Coat } from './materials.ts';
 import type { View } from './view.ts';
 
 const NEAR = 30; // inches round a changed piece where the light is measured again (estimate)
-const key = (piece: number | null, material: string) => `${piece ?? ''} ${material}`;
-type Light = Map<string, Float32Array>;
 type Spots = (Placed | null)[];
 export class Room {
   home: Home; onChange: (() => void) | undefined;
-  private readonly first: Home; private readonly view: View; private readonly base: Record<StyleId, Light>; private coats: ReadonlyMap<number, Coat> = new Map(); private readonly kept = new Map<string, Light>(); private style: StyleId | null = null; private colors: Colors = {}; private work: Measure | null = null; private now: { look: string; light: Light } | null = null;
+  private readonly first: Home; private readonly view: View; private readonly base: Record<StyleId, Light>; private coats: ReadonlyMap<number, Coat> = new Map(); private readonly kept = new Map<string, Light>(); private style: StyleId | null = null; private colors: Colors = {}; private work: Measure | null = null; private now: { look: string; light: Light; layout: Spots } | null = null;
 
   constructor(view: View, home: Home, parts: Part[], packed: Record<StyleId, Uint8Array>) {
     this.view = view; this.first = this.home = home;
@@ -41,15 +40,11 @@ export class Room {
     const { home } = this, style = this.style!, wall = this.colors.wall, look = JSON.stringify([style, wall]), base = wall && this.now?.look === look ? this.now.light : this.base[style], first = this.first.layout;
     const swapped = new Set(Array.from({ length: Math.max(first.length, home.layout.length) }, (_, i) => i).filter(i => this.coats.has(i) || JSON.stringify(first[i] ?? null) !== JSON.stringify(home.layout[i] ?? null))), name = JSON.stringify([style, wall, [...swapped].map(i => [i, home.layout[i], this.coats.get(i)])]), ready = this.kept.get(name);
     this.work?.stop(); this.work = null;
-    if ((!swapped.size && !wall) || ready) { const light = ready ?? this.base[style]; this.now = { look, light }; this.view.shine((p, m) => light.get(key(p, m))!); return; }
+    if ((!swapped.size && !wall) || ready) { const light = ready ?? this.base[style]; this.now = { look, light, layout: home.layout }; this.view.shine((p, m) => light.get(key(p, m))!); return; }
     // walls send back most of the light, so a new color on them changes all of it. The other colors change too little to see
-    // at once: the new piece gets the old one's usual light. Then the right one is measured in the background
-    const light: Light = new Map(parts.map(p => {
-      const k = key(p.piece, p.material), old = base.get(k), n = p.geometry.getAttribute('position').count * 3;
-      if (old && old.length === n && !(p.piece !== null && swapped.has(p.piece))) return [k, old];
-      const like = old ?? [...base].find(([name]) => name.endsWith(` ${p.material}`))?.[1] ?? [.2, .2, .2], usual = [0, 1, 2].map(c => { const all = Array.from(like).filter((_, i) => i % 3 === c).sort((a, b) => a - b); return all[Math.floor(all.length * .7)] ?? .2; });
-      return [k, Float32Array.from({ length: n }, (_, i) => usual[i % 3]!)];
-    }));
+    // at once: a new or moved piece gets quick light for its shape, and the rest keep theirs. Then the right one is measured in the background
+    const was = this.now, same = (i: number, spots: Spots) => JSON.stringify(spots[i] ?? null) === JSON.stringify(home.layout[i] ?? null);
+    const light = firstLight(home, parts, base, base === was?.light ? was.layout : first, i => !swapped.has(i) ? base : was && same(i, was.layout) ? was.light : same(i, first) ? this.base[style] : null);
     this.view.shine((p, m) => light.get(key(p, m))!);
     const around = [...swapped].flatMap(i => [first[i], home.layout[i]].flatMap(p => p ? [footprint(p)] : [])).map(shape => { const x = shape.map(p => p[0]), y = shape.map(p => p[1]); return { l: Math.min(...x) - NEAR, r: Math.max(...x) + NEAR, t: Math.min(...y) - NEAR, b: Math.max(...y) + NEAR }; });
     const lit = new Float32Array(parts.reduce((n, p) => n + p.geometry.getAttribute('position').count * 3, 0)), which: number[] = [];
@@ -67,7 +62,7 @@ export class Room {
       even(parts, lit, list);
       let o = 0;
       const done: Light = new Map(parts.map(p => { const n = p.geometry.getAttribute('position').count * 3; return [key(p.piece, p.material), lit.subarray(o, o += n)]; }));
-      this.kept.set(name, done); this.now = { look, light: done };
+      this.kept.set(name, done); this.now = { look, light: done, layout: home.layout };
       if (this.kept.size > 8) this.kept.delete(this.kept.keys().next().value!); // about 1.6 MB each
       this.view.shine((p, m) => done.get(key(p, m))!);
     }, () => work.stop()); // without workers the quick light stays

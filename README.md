@@ -100,8 +100,9 @@ npm test
   Textures, pictures and the trees outside are drawn by `npm run textures`.
 - **Soft light, measured once** (`src/light/`): `npm run bake` sends rays from every corner of every surface, for the sky in the windows,
   the lamps and four bounces, in each style. It takes about a minute. `npm run bake -- --quick` is rougher and takes 15
-  seconds. Run it again after changing the plan, the furniture or the colors. When you try a product, the page measures the light round it
-  itself, in the background (`measure.ts`).
+  seconds. Run it again after changing the plan, the furniture or the colors. When a piece changes, the page measures the light round it
+  itself, in the background (`measure.ts`). That takes some seconds, so first the piece gets quick light that fits its shape, with its folds and
+  edges darker, and the shadow on the floor and the walls goes where it went (`quick.ts`). What didn't change keeps the light it has.
 - **The sun, live** (`src/app/view.ts`): a real shadow, plus one reflection of the room. When you stand still, the page adds up 48
   slightly different frames, so edges get clean and shadows soft, then it stops drawing to save the battery.
 
