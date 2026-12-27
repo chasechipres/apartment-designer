@@ -8,7 +8,7 @@ import { arrange, names, shown, where, type Mine } from '../app/mine.ts';
 import type { Placed } from '../plan/types.ts';
 import type { Tool, Turn } from './claude.ts';
 
-const { apartment: A } = SHOWN, TURNS = 12; // how much of the talk Claude sees again, an estimate of what's still useful
+const { apartment: A } = SHOWN, TURNS = 6; // how much of the talk Claude sees again. More would use up the visitor's plan for little
 const box = (r: { x: number; y: number; w: number; h: number }) => `x ${r.x} to ${r.x + r.w}, y ${r.y} to ${r.y + r.h}`;
 const r1 = (n: number) => Math.round(n);
 
@@ -61,7 +61,8 @@ export const turns = (room: string, talk: Turn[], wish: string): Turn[] => [{ ro
 const NUMBER = { type: 'number' }, COLOR = { type: 'string', description: 'a name and a hex, like "dark green #2F4A3A"' };
 /** `changed` runs after each tool that did something, and `context` hears which pieces that was about. */
 export function tools(m: Mine, changed: () => void, context: Context = {}): Tool[] {
-  const about = (list: unknown) => { const all = names(m), said = (Array.isArray(list) ? list : []).flatMap((c: { id?: unknown; add?: unknown } | null) => [c?.id, c?.add]).map(v => typeof v === 'string' ? v.trim().toLowerCase().replace(/^the /, '') : ''); context.last = all.flatMap((n, i) => n && said.some(t => t && (n === t || n.replace(/ \d+$/, '') === t || n.split(/[ -]/).includes(t))) ? [i] : []); };
+  let begun = false;
+  const about = (list: unknown) => { const all = names(m), said = (Array.isArray(list) ? list : []).flatMap((c: { id?: unknown; add?: unknown } | null) => [c?.id, c?.add]).map(v => typeof v === 'string' ? v.trim().toLowerCase().replace(/^the /, '') : ''); const these = all.flatMap((n, i) => n && said.some(t => t && (n === t || n.replace(/ \d+$/, '') === t || n.split(/[ -]/).includes(t))) ? [i] : []); context.last = [...new Set([...(begun ? context.last ?? [] : []), ...these])]; begun = true; };
   let fresh = true;
   const note = (was: string[]) => { context.was = [...(fresh ? [] : [context.was!]), ...was].filter(Boolean).join('; '); fresh = false; };
   return [{

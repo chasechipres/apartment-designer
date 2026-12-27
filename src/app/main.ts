@@ -11,6 +11,7 @@ import { Palette } from './palette.ts';
 import type { Shops } from '../shop/links.ts';
 import { corners, loadTextures, packed } from './assets.ts';
 import { Room } from './room.ts';
+import { Made } from './made.ts';
 import { coats, shown } from './mine.ts';
 import { Keeper } from './settings.ts';
 import { Shop } from './shop.ts';
@@ -59,8 +60,8 @@ async function start() {
     for (const b of styles.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.value === settings.style));
   };
   /** Shows a change and saves it, as one step to undo. */
-  const change = () => { show(); keeper.save(); carry.draw(); };
-  const carry = new Carry(keeper, change);
+  const change = () => { show(); keeper.save(); drawn(); }, drawn = () => { carry.draw(); made.draw(); };
+  const carry = new Carry(keeper, change), made = new Made(keeper, change, text => { $('carried').textContent = text; ask?.tell(text); });
   const choose = (id: StyleId) => { settings.style = id; settings.colors = {}; change(); }; // a style sets every color
   for (const id of STYLE_ORDER) {
     const s = STYLES[id], b = document.createElement('button');
@@ -102,15 +103,14 @@ async function start() {
   // a phone's keyboard lies over the page, so the panels move up by as much as it covers
   const seen = window.visualViewport, keys = () => { document.body.style.setProperty('--keys', `${seen!.scale === 1 ? Math.max(0, Math.round(innerHeight - seen!.height - seen!.offsetTop)) : 0}px`); };
   if (seen) seen.onresize = seen.onscroll = keys;
-  show(); carry.draw();
+  show(); drawn();
   if (await carry.fromLink()) open('list', false);
   void asker().then(claude => {
     if (!claude) return;
-    const there = (on: boolean) => { openers.ask.hidden = !on; document.body.classList.toggle('asks', on); };
+    const there = (on: boolean) => { $('ask-row').hidden = !on; document.body.classList.toggle('asks', on); };
     there(true);
-    ask = new Ask({ settings, ask: claude, show, undo: () => { keeper.undo(); change(); }, gone: () => { if (!showing()) open('ask', false); there(false); }, // so nobody misses why the box went
-     
-      save: () => { const different = keeper.save(); carry.draw(); return different; },
+    ask = new Ask({ settings, ask: claude, show, busy: on => { made.busy = on; made.draw(); }, gone: () => { if (!showing()) open('ask', false); there(false); }, // so nobody misses why the box went
+      save: about => { keeper.save(about?.map(i => settings.ids[i]!)); drawn(); },
       spot: () => { const { at, yaw } = walk.spot; return { at, to: [at[0] - Math.sin(yaw) * 60, at[1] - Math.cos(yaw) * 60] }; } });
   });
   if (options.has('offscreen')) view.offscreen();
@@ -124,6 +124,6 @@ async function start() {
   };
   requestAnimationFrame(loop);
   view.onFrame = () => { view.onFrame = undefined; document.body.classList.add('open'); };
-  if (options.has('test')) Object.assign(window, { view, walk, room, pick, choose, settings });
+  if (options.has('test')) Object.assign(window, { view, walk, room, pick, choose, settings, keeper });
 }
 start().catch((e: unknown) => { document.body.classList.add('failed'); $('trouble').textContent = `The room can't open in this browser. ${e instanceof Error ? e.message : String(e)}`; });

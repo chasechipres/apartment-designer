@@ -18,6 +18,8 @@ const { apartment, layout: FIRST } = SHOWN, OWN: string[] = FIRST.map(p => p.pie
 const isKind = (k: string): k is PieceKind => Object.hasOwn(PIECES, k);
 const kindOf = (id: string) => { const m = /^([a-z]+)(?: ([2-9]|1\d|2\d))?$/.exec(id); return m && isKind(m[1]!) ? m[1] as PieceKind : null; };
 const nameFor = (id: string) => { const n = / (\d+)$/.exec(id)?.[1], name = PIECES[kindOf(id)!].name; return n ? `${name} ${n}` : name; };
+/** What people call a piece, by its id: `Coffee table`, `Floor lamp 2`. */
+export const called = (id: string) => kindOf(id) ? nameFor(id) : id;
 const isSide = (v: unknown): v is 'left' | 'right' => v === 'left' || v === 'right';
 const isShape = (v: unknown): v is Shape => v === 'round' || v === 'oval' || v === 'rectangular';
 const tenth = (n: number) => Math.round(n * 10) / 10;
@@ -224,6 +226,23 @@ export function arrange(m: Mine, list: unknown, keep: unknown = []): string[] {
   for (const i of at.keys()) if (!jobbed.has(i)) done.push(`moved to make room: ${nameFor(ids[i]!).toLowerCase()}: ${tell(i)}. It was ${where(now[i]!, now)}`);
   Object.assign(m, { ids, edits, picks });
   return done;
+}
+/**
+ * Makes a room fit together again after pieces in `back` went back to where they were. Moves as little as it can, those last, and names what
+ * else moved. Throws when nothing works.
+ */
+export function settleIn(m: Mine, back: string[]): string[] {
+  const now = shown(m), base = drawn(m), all = now.flatMap((p, i) => p ? [{ p, i }] : []), usual = new Set(check(apartment, FIRST).map(p => p.type)), walks = walker(apartment, FIRST), room0 = whole(now);
+  if (!check(apartment, room0).some(p => !usual.has(p.type)) && walks(room0, room) && reachable(apartment, room0)) return [];
+  const works = (next: Placed[]) => walks(next, room) && reachable(apartment, next), wants = (held: boolean): Want[] => all.map(({ p, i }) => ({ piece: p.piece, from: p, ...(held && back.includes(m.ids[i]!) && { stays: true }) }));
+  const got = settle(apartment, wants(true), works) ?? settle(apartment, wants(false), works) ?? settle(apartment, wants(false), works, 120);
+  if (!got) throw new Error('That doesn’t fit with what’s in the room now');
+  return all.flatMap(({ p, i }, k) => {
+    const q = got[k]!;
+    if (q.x === p.x && q.y === p.y && q.turn === p.turn && q.piece.side === p.piece.side) return [];
+    m.edits.set(i, m.picks.has(i) ? replace(apartment, q, base[i]!.piece) : { ...q, piece: { ...base[i]!.piece, ...(q.piece.side && { side: q.piece.side }) } });
+    return [m.ids[i]!];
+  });
 }
 const inside = (p: Placed) => p.x >= room.x && p.y >= room.y && p.x <= room.x + room.w && p.y <= room.y + room.h;
 /** What `near` names: a piece, or a window, the front door or the kitchen. */

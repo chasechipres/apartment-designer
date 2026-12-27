@@ -26,8 +26,10 @@ It's early, and it's one room on purpose. Once this room works well, it grows to
   other pieces move to make room, and Claude says which. Everything has to fit, with the front door opening and room to walk. If nothing
   works, Claude says what would. Colors you set stay when you ask for something else, also when you try another style in the chat.
 - **"The table"** is the piece you tapped, talked about last or have in view. When that could still be two, Claude asks.
-- **The chat panel** lets a little of the room through. It folds down into the box at the bottom, which then shows when Claude is done.
+- **The chat panel** shows only your latest request and its answer, and lets a little of the room through. It folds down into the box at the bottom, which then shows when Claude is done.
   On a phone, swipe it down, like the other panels that open from the bottom.
+- **Undo** is in the panel, and next to the box when it's folded. The list of changes, like "Clay walls" or "L-shaped sofa", opens from
+  there too, and each one can be taken back while the rest stays. If something else stands there now, pieces move to make it fit.
 - **Your own copy.** All of this changes only your copy, kept in your browser. Undo goes back up to 20 changes, and Start over brings back
   the room as it was. **Copy my apartment** gives a code, or a link on the demo, that opens the same room on another device.
 - **A budget.** The list behind the room's name shows what you picked, what it costs and what's left. Each piece gets a share of what's
@@ -144,7 +146,11 @@ a shop's own product page. What isn't right is left out, and the page says how m
 `src/shop/ask.ts` is what Claude is told, and the three things it can do: `arrange` furniture, change the `look`, set the `budget`. It sends
 numbers and names, never code. Claude can leave out where something goes, and `arrange` finds the spot. If no layout works, nothing in that
 request happens, and Claude gets the reason and what would work, like a smaller size or without one piece. Claude sees the room, each piece's
-name and where it stands, what's in view, what you tapped, what you typed, and the last few messages. It doesn't see shop listings.
+name and where it stands, what's in view, what you tapped, what you typed, and the last three requests with their answers. It doesn't see shop listings.
+
+`src/app/changes.ts` compares the room before and after each request, and keeps every difference as a change of its own: what it was and what
+it became. A newer change of the same thing takes over from the older one, so the list shows what's different now and not a history. Taking
+one back sets only its own facts back, and `settle.ts` makes room when something else has moved in.
 
 Web search can't be used in the same call, so finding products stays with the piece you tap.
 
