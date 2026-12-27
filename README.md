@@ -8,7 +8,8 @@ It's early, and it's one room on purpose. Once this room works well, it grows to
 
 ## What works now
 
-- **Walk in.** Drag to look, with either mouse button, tap the floor to walk there, or use the arrow keys or WASD. Pinch or scroll to zoom.
+- **Walk in.** Drag to look, and tap the floor to walk there. With a mouse, drag with the right button to slide sideways, forward or back.
+  The arrow keys and WASD walk too. Walls and furniture stop you. Pinch or scroll to zoom.
 - **Three styles:** Japandi, mid-century and Scandinavian change the colors, the picture on the wall and the light that bounces off them.
 - **Colors** for the walls, the sofa, the wood and the pillows, on top of a style. The search asks for them by name. New walls change the
   light in the whole room, which is measured again in the background.
@@ -52,8 +53,8 @@ npm run page                  # builds the page and writes its name to page.json
 npm run page:check 1a2b3c4d   # is this, from the live page's Settings, the right one?
 ```
 
-`uses` in `page.json` is what the page asks of Claude: a search with the web, and no Comment button. Commenting works by clicking on the
-page, so it most likely is what kept a left drag from turning the view there.
+`uses` in `page.json` is what the page asks of Claude: a search with the web, and no Comment button. Commenting takes the left click, so
+with that button on, a left drag didn't turn the view.
 
 ## What you need to run it
 

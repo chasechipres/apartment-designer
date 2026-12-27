@@ -45,6 +45,8 @@ and `npm test` fails when that's behind the code.
 - **Every merge that changes what visitors see also updates the Claude page**, in the same sitting: run `npm run page` on
   `main`, publish `dist/index.html` to the page in `page.json`, read the live page back and run `npm run page:check <its build>`.
 - **`uses` in `page.json` is what the live page declares** to Claude, all of it. If a merge changes it, declare it first, then publish.
+- **Never bring the Comment button back** (`uses.ui.claims` has `comment`). It took the left click, so a left drag didn't turn the view.
+  Taking it off fixed that on the real page, December 2026.
 - **Same link, same sharing.** Publish a new version of the existing page. Never make a second one, and never change who can open it.
 - **Don't edit the published page by hand.** Change the code, then build and publish again.
 
