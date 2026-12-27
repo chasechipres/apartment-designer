@@ -14,6 +14,7 @@ import { Room } from './room.ts';
 import { coats, shown } from './mine.ts';
 import { Keeper } from './settings.ts';
 import { Shop } from './shop.ts';
+import { swipe } from './swipe.ts';
 import { CALM, View } from './view.ts';
 import { Walk } from './walk.ts';
 
@@ -74,6 +75,9 @@ async function start() {
     view.covered = low ? panel.offsetHeight / canvas.clientHeight : 0;
     if (low) { const p = room.home.layout[i]!, up = p.piece.kind === 'rug' ? 0 : p.piece.h / 2; walk.face(p.x, up, p.y, CALM); }
   };
+  const phone = matchMedia('(max-width:640px)');
+  for (const s of sheets) if (s.id !== 'settings') swipe(s, () => phone.matches, () => open(null));
+  swipe(panel, () => phone.matches, () => pick(null));
   $('close').onclick = () => { pick(null); canvas.focus(); };
   addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (showing()) open(null); else if (picked !== null) pick(null); });
   const ray = new THREE.Raycaster();

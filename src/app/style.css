@@ -67,6 +67,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,#room:focus-visible{out
   #settings{left:12px;top:80px}
   .sheet{left:0;right:0;width:auto;top:auto;bottom:var(--keys,0);max-height:56%;border-radius:16px 16px 0 0}
   #piece{left:0;right:0;width:auto;top:auto;bottom:0;max-height:62%;border-radius:16px 16px 0 0;padding-bottom:16px}
+  .sheet,#piece{overscroll-behavior:contain}.sheet::before,#piece::before{content:'';display:block;width:36px;height:4px;margin:0 auto 4px;border-radius:2px;background:color-mix(in srgb,var(--ink) 30%,transparent)}.sheet{padding-top:8px}
   .picked #bar,.low #bar{display:none}
   #row{display:flex;margin-inline:-16px;padding:2px 16px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding:0 16px}#row li{flex:0 0 136px;scroll-snap-align:start}
   #hint{bottom:100px}.asks #hint{bottom:156px}
