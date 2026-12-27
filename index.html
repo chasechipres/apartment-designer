@@ -28,7 +28,8 @@
 <ul id="things"></ul>
 <h3>Your copy</h3>
 <p class="quiet">Your changes are kept in this browser, and nobody else sees them. To have the same room on your phone and your computer, copy it on one and open it on the other. The copy has your picks and budget in it too.</p>
-<div class="pair"><button id="copy" type="button">Copy my apartment</button><button id="undo" type="button">Undo</button></div>
+<div class="made"><div><button class="undo" type="button"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5L4 8.5l3.5 3.5M4 8.5h7.5a4 4 0 0 1 0 8H9"/></svg>Undo</button><button class="more" type="button" aria-expanded="false" aria-controls="made-list" hidden><span></span><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8l5 5 5-5"/></svg></button></div><ul id="made-list" aria-label="Your changes" hidden></ul></div>
+<div class="pair"><button id="copy" type="button">Copy my apartment</button></div>
 <form id="code-form"><label for="code">Open a copied apartment</label><div class="field"><input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste it here"><button type="submit">Open</button></div></form>
 <p id="carried" role="status"></p>
 <button id="reset" type="button">Start over</button>
@@ -42,7 +43,8 @@
 <section class="panel sheet" id="ask" aria-labelledby="ask-name" hidden>
 <header><h2 id="ask-name" tabindex="-1">Change this room</h2><button id="fold" type="button" aria-label="Fold down"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8l5 5 5-5"/></svg></button></header>
 <form id="ask-form"><div class="field"><input id="wish" aria-label="What to change" autocomplete="off" maxlength="500" enterkeyhint="send" placeholder="Move the lamp to the window"><button id="send" type="submit">Send</button></div></form>
-<div id="talk" role="log" aria-live="polite" aria-relevant="additions text"></div>
+<div id="talk" role="status"></div>
+<div class="made"><div><button class="undo" type="button"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5L4 8.5l3.5 3.5M4 8.5h7.5a4 4 0 0 1 0 8H9"/></svg>Undo</button><button class="more" type="button" aria-expanded="false" aria-controls="made-ask" hidden><span></span><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8l5 5 5-5"/></svg></button></div><ul id="made-ask" aria-label="Your changes" hidden></ul></div>
 <p class="quiet">Claude does this on your own plan. Only your copy of the room changes.</p>
 </section>
 <section class="panel" id="piece" aria-labelledby="name" hidden>
@@ -53,7 +55,7 @@
 <p class="try" hidden><a class="page" target="_blank" rel="noopener noreferrer">Try it with Claude</a>: where web search is on, it finds close matches with prices and shows them in this room.</p>
 </section>
 <p class="panel" id="hint">Drag to look, tap the floor to walk<span>. Right-drag or arrow keys move you</span></p>
-<div class="panel" id="bar"><button id="ask-open" type="button" aria-expanded="false" aria-controls="ask" hidden><span id="ask-now" aria-live="polite">Ask for a change</span><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button><div id="styles" role="group" aria-label="Style"></div><button id="colors-open" type="button" aria-expanded="false" aria-controls="colors"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5c3 3.6 5 6 5 8.7a5 5 0 0 1-10 0c0-2.700 2-5.100 5-8.700z"/></svg><span>Colors</span></button></div>
+<div class="panel" id="bar"><div id="ask-row" hidden><button id="ask-open" type="button" aria-expanded="false" aria-controls="ask"><span id="ask-now" aria-live="polite">Ask for a change</span><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button><button class="undo" id="undo-now" type="button" aria-label="Undo"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5L4 8.5l3.5 3.5M4 8.5h7.5a4 4 0 0 1 0 8H9"/></svg></button></div><div id="styles" role="group" aria-label="Style"></div><button id="colors-open" type="button" aria-expanded="false" aria-controls="colors"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5c3 3.6 5 6 5 8.7a5 5 0 0 1-10 0c0-2.700 2-5.100 5-8.700z"/></svg><span>Colors</span></button></div>
 <script type="module" src="/src/app/main.ts"></script>
 </body>
 </html>
