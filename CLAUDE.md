@@ -1,8 +1,13 @@
 # CLAUDE.md
 
 apartment-designer: furnish and decorate an apartment in 3D from its floor plan. TypeScript and three.js on WebGPU, built with Vite.
-One codebase, two builds: a demo page with no sign-in and no AI, and a Claude page where each visitor's own Claude plan does the AI
-work. See README.md for setup.
+One codebase and one built file. On its own it's the demo page, with no sign-in and no AI. Published as a Claude page, each visitor's
+own Claude plan does the AI work. See README.md for setup.
+
+- `src/plan/`: the plan as numbers, no drawing, so tests run it. `src/scene/`: walls and furniture from their real sizes.
+- `src/light/`: the soft light, measured ahead of time. `src/app/`: the page. `src/shop/`: which links may be shown, and Claude's search.
+- After changing the plan, furniture or colors, run `npm run bake`. After any change to the page, run `npm run page` last.
+- It has to run well on a phone. Say what a change costs there.
 
 ## Rules
 
@@ -33,10 +38,11 @@ work. See README.md for setup.
 
 ## Keep the Claude page in step
 
-The demo and the Claude page are two builds of the same code, never two copies.
+The demo and the Claude page are the same built file, never two copies. `page.json` holds the page's link and the build it should show,
+and `npm test` fails when that's behind the code.
 
-- **Every merge that changes what visitors see also updates the Claude page**, in the same sitting: build it from `main`, publish
-  it to the page that is already there, and check that the page now shows the new version.
+- **Every merge that changes what visitors see also updates the Claude page**, in the same sitting: run `npm run page` on
+  `main`, publish `dist/index.html` to the page in `page.json`, read the live page back and run `npm run page:check <its build>`.
 - **Same link, same sharing.** Publish a new version of the existing page. Never make a second one, and never change who can open it.
 - **Don't edit the published page by hand.** Change the code, then build and publish again.
 

@@ -1,0 +1,191 @@
+// Daylight for a room, measured with rays at every corner of every surface. The app adds the sharp sun itself, so it can move with the camera at rest.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { MeshBVH } from 'three-mesh-bvh';
+import type { Apartment, Rect } from '../plan/types.ts';
+import type { Part } from '../scene/apartment.ts';
+import { HEAD, SILL, blocks } from '../scene/shell.ts';
+import { STYLES, albedo, type MaterialName, type StyleId } from '../scene/styles.ts';
+
+export interface Daylight { from: [number, number, number]; sun: [number, number, number]; sky: [number, number, number]; ground: [number, number, number] }
+/** Late afternoon. `from` points at the sun. Amounts are relative: the app sets the exposure. */
+export const AFTERNOON: Daylight = { from: [-1, .46, .5], sun: [11.5, 9.9, 7.9], sky: [.86, .99, 1.16], ground: [.34, .37, .25] };
+/** How bright the lamps' paper glows, also relative. */
+export const LANTERN: [number, number, number] = [1.5, 1.05, .6];
+
+/** Share of light that goes through thin things. */
+const THIN: Partial<Record<MaterialName, number>> = { curtain: .38, leaf: .3 };
+const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+const shared = (n: number) => new SharedArrayBuffer(n);
+
+/** The numbers the workers share. */
+export interface Tables { sun: SharedArrayBuffer; window: SharedArrayBuffer; now: SharedArrayBuffer; next: SharedArrayBuffer; bad: SharedArrayBuffer }
+export const tables = (corners: number, styles: number): Tables => ({ sun: shared(corners * 4), window: shared(corners * 12), now: shared(corners * 12 * styles), next: shared(corners * 12 * styles), bad: shared(corners) });
+export const cornersOf = (parts: Part[]) => parts.reduce((n, p) => n + p.geometry.getAttribute('position').count, 0);
+
+export class Bake {
+  readonly corners: number;
+  private readonly styles: StyleId[]; private readonly day: Daylight; private readonly windows: Rect[];
+  private position: Float32Array; private readonly normal: Float32Array; private index: Uint32Array;
+  private readonly kind: Uint8Array; private readonly thin: number[]; private readonly glows: boolean[]; private readonly color: Float32Array[]; // by material
+  private readonly bvh: MeshBVH; private readonly ray = new THREE.Ray(); private readonly toSun: THREE.Vector3;
+  private readonly sun: Float32Array; private readonly window: Float32Array; private readonly now: Float32Array; private readonly next: Float32Array; private readonly bad: Uint8Array;
+
+  constructor(a: Apartment, parts: Part[], styles: StyleId[], day: Daylight, t: Tables) {
+    this.styles = styles; this.day = day; this.windows = a.windows; this.toSun = new THREE.Vector3(...day.from).normalize();
+    const n = this.corners = cornersOf(parts), names = [...new Set(parts.map(p => p.material))];
+    this.position = new Float32Array(n * 3); this.normal = new Float32Array(n * 3); this.kind = new Uint8Array(n);
+    this.index = new Uint32Array(parts.reduce((s, p) => s + p.geometry.index!.count, 0));
+    let v = 0, i = 0;
+    for (const p of parts) {
+      const count = p.geometry.getAttribute('position').count, index = p.geometry.index!.array;
+      this.position.set(p.geometry.getAttribute('position').array, v * 3); this.normal.set(p.geometry.getAttribute('normal').array, v * 3); this.kind.fill(names.indexOf(p.material), v, v + count);
+      for (let k = 0; k < index.length; k++) this.index[i++] = index[k]! + v;
+      v += count;
+    }
+    this.thin = names.map(m => THIN[m] ?? 0); this.glows = names.map(m => m === 'lantern');
+    this.color = styles.map(s => new Float32Array(names.flatMap(m => albedo(STYLES[s], m))));
+    // the walls' outsides only stop light, so they come after everything that is kept
+    const wall = mergeGeometries(blocks(a))!, w = wall.getAttribute('position').array, extra = wall.index!.array, all = new Float32Array(this.position.length + w.length), index = new Uint32Array(this.index.length + extra.length);
+    all.set(this.position); all.set(w, n * 3); this.position = all; index.set(this.index); extra.forEach((k, j) => { index[this.index.length + j] = k + n; }); this.index = index;
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(this.position, 3)).setIndex(new THREE.BufferAttribute(this.index, 1));
+    this.bvh = new MeshBVH(g, { targetLeafSize: 6 } as never);
+    this.sun = new Float32Array(t.sun); this.window = new Float32Array(t.window); this.now = new Float32Array(t.now); this.next = new Float32Array(t.next); this.bad = new Uint8Array(t.bad);
+  }
+
+  private blocked(far: number) { return this.bvh.raycastFirst(this.ray, THREE.DoubleSide, 0, far) !== null; }
+  private from(v: number, side: number) {
+    const { position: p, normal: n } = this, k = v * 3, lift = .06 * side;
+    this.ray.origin.set(p[k]! + n[k]! * lift, p[k + 1]! + n[k + 1]! * lift, p[k + 2]! + n[k + 2]! * lift);
+  }
+
+  /** Straight from the sun and from the sky in the windows, for corners `a` up to `b`. */
+  direct(a: number, b: number, across = 6) {
+    const { ray, normal, toSun, day } = this, d = ray.direction;
+    for (let v = a; v < b; v++) {
+      const nx = normal[v * 3]!, ny = normal[v * 3 + 1]!, nz = normal[v * 3 + 2]!, thin = this.thin[this.kind[v]!]!;
+      const lit = nx * toSun.x + ny * toSun.y + nz * toSun.z, share = lit > 0 ? 1 - thin : thin;
+      let sun = 0, r = 0, g = 0, bl = 0;
+      if (share > 0) { this.from(v, Math.sign(lit)); d.copy(toSun); if (!this.blocked(Infinity)) sun = Math.abs(lit) * share; }
+      this.sun[v] = sun;
+      for (const w of this.windows) {
+        const upright = w.w < w.h, long = upright ? w.h : w.w, area = long * (HEAD - SILL) / (across * across);
+        for (let s = 0; s < across * across; s++) {
+          const jitter = (v * .618034 + s * .381966) % 1, along = ((s % across) + jitter) / across, up = (Math.floor(s / across) + (jitter * 7.13) % 1) / across;
+          const wx = upright ? (w.x < 0 ? w.x : w.x + w.w) : w.x + along * long, wz = upright ? w.y + along * long : (w.y < 0 ? w.y : w.y + w.h), wy = SILL + up * (HEAD - SILL);
+          const px = this.position[v * 3]!, py = this.position[v * 3 + 1]!, pz = this.position[v * 3 + 2]!;
+          let dx = wx - px, dy = wy - py, dz = wz - pz;
+          const far = Math.hypot(dx, dy, dz) || 1;
+          dx /= far; dy /= far; dz /= far;
+          const face = nx * dx + ny * dy + nz * dz, part = face > 0 ? 1 - thin : thin, out = Math.abs(upright ? dx : dz);
+          if (part <= 0 || out < 1e-3) continue;
+          this.from(v, Math.sign(face)); d.set(dx, dy, dz);
+          if (this.blocked(far)) continue;
+          const e = Math.abs(face) * part * out * area / Math.max(far * far, 36), sky = Math.min(1, Math.max(0, (dy + .12) / .3)), high = .85 + .15 * Math.min(1, Math.max(0, dy * 2));
+          r += e * (day.ground[0] + (day.sky[0] * high - day.ground[0]) * sky); g += e * (day.ground[1] + (day.sky[1] - day.ground[1]) * sky); bl += e * (day.ground[2] + (day.sky[2] - day.ground[2]) * sky);
+        }
+      }
+      this.window[v * 3] = r; this.window[v * 3 + 1] = g; this.window[v * 3 + 2] = bl;
+    }
+  }
+
+  /** One more bounce, from what the last one left. */
+  gather(a: number, b: number, rays: number, pass: number) {
+    const { ray, normal, position, index, corners } = this, d = ray.direction, styles = this.styles.length, sum = new Float64Array(styles * 3), n = new THREE.Vector3(), t1 = new THREE.Vector3(), t2 = new THREE.Vector3();
+    for (let v = a; v < b; v++) {
+      n.fromArray(normal, v * 3); sum.fill(0);
+      t1.set(Math.abs(n.x) > .7 ? 0 : 1, Math.abs(n.x) > .7 ? 1 : 0, 0).cross(n).normalize(); t2.crossVectors(n, t1);
+      const thin = this.thin[this.kind[v]!]!, turn = ((v * .7548777 + pass * .5698403) % 1) * 6.2831853, shift = (v * .5698403 + pass * .3819) % 1;
+      let behind = 0;
+      for (let i = 0; i < rays; i++) {
+        const u = (i + shift) / rays, phi = i * GOLDEN + turn, r = Math.sqrt(u), up = Math.sqrt(1 - u), side = thin && (i * .618034) % 1 < thin ? -1 : 1, x = r * Math.cos(phi), y = r * Math.sin(phi);
+        d.set(n.x * up * side + t1.x * x + t2.x * y, n.y * up * side + t1.y * x + t2.y * y, n.z * up * side + t1.z * x + t2.z * y);
+        this.from(v, side);
+        const hit = this.bvh.raycastFirst(ray, THREE.DoubleSide);
+        if (!hit) continue;
+        const f = hit.faceIndex! * 3, A = index[f]!, B = index[f + 1]!, C = index[f + 2]!, m = this.kind[A] ?? 0, face = hit.face!.normal;
+        if ((A >= corners || !this.thin[m]) && face.dot(d) > 0) { behind++; continue; }
+        if (A >= corners) continue; // the outside of a wall
+        // where in the triangle, on the two axes that see it best
+        const ax = Math.abs(face.x), ay = Math.abs(face.y), az = Math.abs(face.z), p0 = ax > ay && ax > az ? 1 : 0, p1 = ax > ay && ax > az ? 2 : ay > az ? 2 : 1;
+        const h0 = hit.point.getComponent(p0), h1 = hit.point.getComponent(p1), a0 = position[A * 3 + p0]!, a1 = position[A * 3 + p1]!, e0 = position[B * 3 + p0]! - a0, e1 = position[B * 3 + p1]! - a1, g0 = position[C * 3 + p0]! - a0, g1 = position[C * 3 + p1]! - a1;
+        const det = e0 * g1 - e1 * g0 || 1e-9, wb = ((h0 - a0) * g1 - (h1 - a1) * g0) / det, wc = (e0 * (h1 - a1) - e1 * (h0 - a0)) / det, wa = 1 - wb - wc;
+        const sun = this.sun[A]! * wa + this.sun[B]! * wb + this.sun[C]! * wc, glow = this.glows[m];
+        for (let c = 0; c < 3; c++) {
+          const first = sun * this.day.sun[c]! + this.window[A * 3 + c]! * wa + this.window[B * 3 + c]! * wb + this.window[C * 3 + c]! * wc;
+          for (let s = 0; s < styles; s++) {
+            const o = s * corners * 3 + c, more = this.now[o + A * 3]! * wa + this.now[o + B * 3]! * wb + this.now[o + C * 3]! * wc;
+            sum[s * 3 + c]! += (first + more) * this.color[s]![m * 3 + c]! + (glow ? LANTERN[c]! * Math.PI : 0);
+          }
+        }
+      }
+      this.bad[v] = behind > rays * .22 ? 1 : 0;
+      for (let s = 0; s < styles; s++) for (let c = 0; c < 3; c++) this.next[(s * corners + v) * 3 + c] = sum[s * 3 + c]! / rays;
+    }
+  }
+
+  /** Corners stuck inside something take the light of the corners beside them. Then the new bounce becomes the current one. */
+  settle(rounds = 6) {
+    const { index, bad, corners } = this, lists = [this.window, ...this.styles.map((_, s) => this.next.subarray(s * corners * 3, (s + 1) * corners * 3))], open = Uint8Array.from(bad);
+    for (let round = 0; round < rounds; round++) {
+      const sums = new Map<number, number[]>();
+      for (let f = 0; f < index.length; f += 3) for (let e = 0; e < 3; e++) {
+        const p = index[f + e]!, q = index[f + (e + 1) % 3]!;
+        if (p >= corners) continue;
+        for (const [x, y] of [[p, q], [q, p]] as const) if (open[x] && !open[y]) {
+          let s = sums.get(x);
+          if (!s) sums.set(x, s = new Array<number>(1 + lists.length * 3).fill(0));
+          s[0]!++;
+          for (let l = 0; l < lists.length; l++) for (let c = 0; c < 3; c++) s[1 + l * 3 + c]! += lists[l]![y * 3 + c]!;
+        }
+      }
+      if (!sums.size) break;
+      for (const [x, s] of sums) { open[x] = 0; for (let l = 0; l < lists.length; l++) for (let c = 0; c < 3; c++) lists[l]![x * 3 + c] = s[1 + l * 3 + c]! / s[0]!; }
+    }
+    // whole bits with every corner inside something, like the end of a rail in a chair's leg, take the closest light instead
+    const p = this.position, size = 5, cell = (x: number, y: number, z: number) => `${Math.floor(x / size)},${Math.floor(y / size)},${Math.floor(z / size)}`, near = new Map<string, number[]>();
+    if (open.includes(1)) for (let v = 0; v < corners; v++) if (!open[v]) { const k = cell(p[v * 3]!, p[v * 3 + 1]!, p[v * 3 + 2]!); const l = near.get(k); if (l) l.push(v); else near.set(k, [v]); }
+    for (let v = 0; v < corners; v++) if (open[v]) {
+      const x = p[v * 3]!, y = p[v * 3 + 1]!, z = p[v * 3 + 2]!;
+      let best = -1, far = Infinity;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (const o of near.get(cell(x + i * size, y + j * size, z + k * size)) ?? []) {
+        const d = Math.hypot(p[o * 3]! - x, p[o * 3 + 1]! - y, p[o * 3 + 2]! - z) + (this.kind[o] === this.kind[v] ? 0 : 1);
+        if (d < far) { far = d; best = o; }
+      }
+      if (best >= 0) for (const l of lists) for (let c = 0; c < 3; c++) l[v * 3 + c] = l[best * 3 + c]!;
+    }
+    this.now.set(this.next);
+  }
+
+  /** Evens out the speckle on walls, floors and ceilings, which are fine grids. Grids that touch count as one. */
+  smooth(flat: Uint8Array, rounds: number) {
+    const { index, corners, position: p, normal: n } = this, one = new Int32Array(corners), seen = new Map<string, number>(), pairs: number[] = [];
+    for (let v = 0; v < corners; v++) if (flat[v]) { const k = [0, 1, 2].map(c => `${Math.round(p[v * 3 + c]! * 20)},${Math.round(n[v * 3 + c]!)}`).join(); one[v] = seen.get(k) ?? v; if (one[v] === v) seen.set(k, v); }
+    for (let f = 0; f < index.length; f += 3) for (let e = 0; e < 3; e++) { const x = index[f + e]!; if (x < corners && flat[x]) pairs.push(one[x]!, one[index[f + (e + 1) % 3]!]!); }
+    for (const list of [this.window, ...this.styles.map((_, s) => this.now.subarray(s * corners * 3, (s + 1) * corners * 3))]) {
+      for (let round = 0; round < rounds; round++) {
+        const sum = new Float32Array(corners * 3), count = new Uint8Array(corners);
+        for (let i = 0; i < pairs.length; i += 2) { const x = pairs[i]!, y = pairs[i + 1]!; count[x]!++; for (let c = 0; c < 3; c++) sum[x * 3 + c]! += list[y * 3 + c]!; }
+        for (let v = 0; v < corners; v++) if (count[v]) for (let c = 0; c < 3; c++) list[v * 3 + c] = list[v * 3 + c]! * .4 + sum[v * 3 + c]! / count[v]! * .6;
+      }
+      for (let v = 0; v < corners; v++) if (flat[v]) for (let c = 0; c < 3; c++) list[v * 3 + c] = list[one[v]! * 3 + c]!;
+    }
+  }
+
+  /** What the app needs for one style: everything but the sharp sun, four bytes a corner, with a shared exponent. */
+  pack(style: number): Uint8Array {
+    const out = new Uint8Array(this.corners * 4);
+    for (let v = 0; v < this.corners; v++) {
+      const through = this.thin[this.kind[v]!]! ? this.sun[v]! : 0, c = [0, 1, 2].map(k => Math.max(0, this.window[v * 3 + k]! + this.now[(style * this.corners + v) * 3 + k]! + through * this.day.sun[k]! * .5));
+      const top = Math.max(c[0]!, c[1]!, c[2]!, 1e-6), e = Math.ceil(Math.log2(top) + 1e-9), scale = 255 / 2 ** e;
+      out.set([Math.round(c[0]! * scale), Math.round(c[1]! * scale), Math.round(c[2]! * scale), e + 128], v * 4);
+    }
+    return out;
+  }
+}
+/** Undoes `pack`. */
+export function unpack(bytes: Uint8Array): Float32Array {
+  const out = new Float32Array(bytes.length / 4 * 3);
+  for (let v = 0, o = 0; v < bytes.length; v += 4) { const s = 2 ** (bytes[v + 3]! - 128) / 255; out[o++] = bytes[v]! * s; out[o++] = bytes[v + 1]! * s; out[o++] = bytes[v + 2]! * s; }
+  return out;
+}

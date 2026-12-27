@@ -3,32 +3,110 @@
 Give it a floor plan and get back a furnished, decorated apartment in 3D: what fits, what blocks a door, what it costs, and where to
 buy each piece. Save several apartments and compare them.
 
-It's just starting. This repository holds the ground rules so far, and the first version is on its way as a pull request.
+It's early. You can walk through one furnished example, change its style, tap a piece and look for real ones to buy. Your own floor
+plan, colors, a budget and saved apartments come next.
 
-## What it will do
+## What works now
 
-- **Rooms to scale** from a floor plan and one length you know.
-- **Style, colors and budget** you can set, like Japandi, a palette and $3,000.
-- **Fit checks:** doors that can't open, chairs that can't pull out, a sofa that won't go through the entry.
-- **3D in real light,** with three.js on WebGPU, and quality levels so it runs on a phone too.
-- **Real links to buy** a piece you click, filtered by shop.
-- **Saved apartments,** side by side with the same furniture.
+- **Walk in.** Drag to look, tap the floor to walk there, or use the arrow keys or WASD. Pinch or scroll to zoom.
+- **Three styles:** Japandi, mid-century and Scandinavian change the colors, the picture on the wall and the light that bounces off them.
+- **Tap a piece** to see its size and find ones to buy.
+- **Real links only.** On the Claude page, Claude searches the web, for Amazon only or for any shop, and the page shows just the product
+  pages that came back. Check the size and price at the shop. Everywhere else there's a link that opens Amazon's own search.
+- **Fit checks** for doors, chairs and the way in are written and tested. The app doesn't show them yet.
 
-There will be two versions from the same code: a **demo page** with an example apartment, no sign-in and no AI, and a **Claude page**
-with everything, where the AI runs on each visitor's own Claude plan.
+## What's next
 
-The two never drift: a merge that changes what visitors see also updates the Claude page, at the same link and with the same sharing.
+- **Rooms to scale** from your floor plan and one length you know.
+- **Colors and budget** you can set, like a palette and $3,000.
+- **Saved apartments,** and a second view from above.
+
+## Two versions, one file
+
+`npm run build` makes one page, `dist/index.html`, with everything inside it. The same file is both versions:
+
+| | Demo page | Claude page |
+| --- | --- | --- |
+| Where | GitHub Pages, once this repository is public | [A page inside Claude](https://claude.ai/artifact/EDEtEeDN8fmFXZS6FXjPkv), private for now |
+| Sign-in | None | Claude |
+| Finding things to buy | A link to Amazon's search | Claude searches the web, on the visitor's own plan |
+
+Claude's web search only runs for people in the page owner's organization, so anyone else who opens a shared Claude page gets the
+Amazon search link too.
+
+A merge that changes what visitors see also updates the Claude page, at the same link and with the same sharing. To catch an old one,
+every build has a short name. The page shows it at the top left, and `page.json` says which one it should be:
+
+```bash
+npm run page                  # builds the page and writes its name to page.json; the tests fail if you forget
+npm run page:check 1a2b3c4d   # is this, from the top left of the live page, the right one?
+```
+
+## What you need to run it
+
+A recent browser. It draws with **WebGPU** where the browser has it, and with **WebGL 2** otherwise: the same room, light and controls.
+The line at the top left says which one is in use, and how many frames a second it manages while you move. It lowers the sharpness
+while you move if frames come too slowly.
+
+| Tried on | Result |
+| --- | --- |
+| Chromium 158 with WebGL, no graphics card | Works: looking, walking, tapping, styles |
+| Chromium 158 with WebGPU, no graphics card | Draws the same room. Tested without a screen |
+| A real phone | Not yet |
+| WebGPU inside the Claude page | Not yet |
 
 ## Setup
 
 ```bash
 git clone https://github.com/chasechipres/apartment-designer
 cd apartment-designer
+npm install                           # needs Node 22.18 or newer
 git config core.hooksPath .githooks   # refuses AI attribution in commits, and runs the quick checks before a push
+npm run dev                           # add ?webgl to the address to try the version without WebGPU
+npm run typecheck
+npm test
 ```
+
+## How the room is made
+
+- **From the plan** (`src/scene/`): walls, windows, doors and furniture are built from their real sizes, with no downloaded models.
+  Textures, pictures and the trees outside are drawn by `npm run textures`.
+- **Soft light, measured once** (`src/light/`): `npm run bake` sends rays from every corner of every surface, for the sky in the windows,
+  the lamps and four bounces, in each style. It takes about a minute and a half. `npm run bake -- --quick` is rougher and takes 15
+  seconds. Run it again after changing the plan, the furniture or the colors.
+- **The sun, live** (`src/app/view.ts`): a real shadow, plus one reflection of the room. When you stand still, the page adds up 48
+  slightly different frames, so edges get clean and shadows soft, then it stops drawing to save the battery.
+
+## How it works out what fits
+
+`src/plan/` holds the plan as numbers, with nothing drawn, so tests can run it. Everything is in inches, measured inside the walls.
+
+| File | What it does |
+| --- | --- |
+| `scale.ts` | Turns one length you know into the scale of the whole picture, and reads lengths as people type them |
+| `checks.ts` | Finds what's wrong: pieces that overlap or stick out, doors that can't open, chairs that can't pull out |
+| `path.ts` | Where a person can stand, and the way round the furniture |
+| `pieces.ts` | The furniture and its sizes, and putting a piece against a wall |
+| `examples.ts` | Three invented apartments, furnished |
+
+- **A door** is tried at every half degree until something stops it, so the answer is "opens 41 degrees", not only "blocked".
+- **A chair** needs 30 inches behind the table to pull out. That, and 30 inches for a path, are rules of thumb and not code requirements.
+- **Getting it in:** a piece goes through the entry door if its smallest side does, with its legs off when they come off.
+
+## Where links come from
+
+`src/shop/links.ts` decides which links may be shown. A product link is one that a web search returned, on a shop's own address, for one
+product, with any tracking cut off the end. Nothing is scraped, no link is made up, and prices aren't shown, because they change. IKEA is
+left out because its terms forbid links to a product. The search gets the kind of piece, its size and the style, and nothing about you or
+your home.
 
 ## Changing it
 
 Every change is a branch and a pull request, with this README updated in the same commit. [CONTRIBUTING.md](CONTRIBUTING.md) has the
-steps and what each git hook refuses, and [CLAUDE.md](CLAUDE.md) has the rules Claude follows here. The coding style in
-`.claude/ponytail.md` is a copy from [dev-setup](https://github.com/chasechipres/dev-setup), under its own MIT license.
+steps and what each git hook refuses, and [CLAUDE.md](CLAUDE.md) has the rules Claude follows here.
+
+## Other people's work in here
+
+[three.js](https://github.com/mrdoob/three.js) and [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) are under the MIT
+license. The [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) typeface is under the SIL Open Font License. The coding
+style in `.claude/ponytail.md` is a copy from [dev-setup](https://github.com/chasechipres/dev-setup), under its own MIT license.
