@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/src/app/style.css">
 </head>
 <body>
-<canvas id="room" tabindex="0" role="application" aria-label="The living room in 3D. Arrow keys or W A S D to move, drag to look around."></canvas>
+<canvas id="room" tabindex="0" data-uncommentable role="application" aria-label="The living room in 3D. Arrow keys or W A S D to move, drag to look around."></canvas>
 <div id="wait"><p id="opening">Opening the room</p><p id="trouble" role="alert"></p></div>
 <div class="panel" id="title"><h1><button id="list-open" type="button" aria-expanded="false" aria-controls="list">Living room<span id="total"></span></button></h1><button id="gear" type="button" aria-label="Settings" aria-expanded="false" aria-controls="settings"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></svg></button></div>
 <section class="panel" id="settings" aria-labelledby="settings-name" hidden>
@@ -40,7 +40,7 @@
 <p id="note" role="status"></p>
 <p class="try" hidden><a class="page" target="_blank" rel="noopener noreferrer">Try it with Claude</a>: where web search is on, it finds close matches with prices and shows them in this room.</p>
 </section>
-<p class="panel" id="hint">Drag to look, tap the floor to walk</p>
+<p class="panel" id="hint">Drag to look, tap the floor to walk<span>, or use the arrow keys</span></p>
 <div class="panel" id="bar"><div id="styles" role="group" aria-label="Style"></div><button id="colors-open" type="button" aria-expanded="false" aria-controls="colors"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5c3 3.6 5 6 5 8.7a5 5 0 0 1-10 0c0-2.700 2-5.100 5-8.700z"/></svg><span>Colors</span></button></div>
 <script type="module" src="/src/app/main.ts"></script>
 </body>
