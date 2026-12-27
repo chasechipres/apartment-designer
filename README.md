@@ -121,7 +121,8 @@ the room. The search gets the piece, its size, the style, its color and about wh
 ## Changing it
 
 Every change is a branch and a pull request, with this README updated in the same commit. [CONTRIBUTING.md](CONTRIBUTING.md) has the
-steps and what each git hook refuses, and [CLAUDE.md](CLAUDE.md) has the rules Claude follows here.
+steps and what each git hook refuses, and [CLAUDE.md](CLAUDE.md) has the rules Claude follows here, such as
+listing the design choices it made on its own.
 
 ## Other people's work in here
 
