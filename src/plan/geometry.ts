@@ -1,4 +1,4 @@
-import type { Placed, Point, Rect } from './types.ts';
+import type { Piece, Placed, Point, Rect } from './types.ts';
 
 export type Polygon = Point[];
 export const rectPolygon = (r: Rect): Polygon => [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]];
@@ -10,6 +10,14 @@ export function turnedBox(x: number, y: number, w: number, d: number, turn: numb
   return [at(along - w / 2, front - d / 2), at(along + w / 2, front - d / 2), at(along + w / 2, front + d / 2), at(along - w / 2, front + d / 2)];
 }
 export const footprint = (p: Placed): Polygon => turnedBox(p.x, p.y, p.piece.w, p.piece.d, p.turn);
+/** An L-shaped sofa: how deep its straight part is, how wide its long end is, and which side that's on (-1 is left as you face it). */
+export const ell = (p: Pick<Piece, 'w' | 'd' | 'side'>) => ({ seat: Math.min(36, p.d * .62), end: Math.min(34, p.w * .4), side: p.side === 'right' ? 1 : -1 });
+/** The floor a piece really takes, as convex shapes. Only an L-shaped sofa has two. */
+export function footprints(p: Placed): Polygon[] {
+  if (p.piece.kind !== 'sectional') return [footprint(p)];
+  const { w, d } = p.piece, { seat, end, side } = ell(p.piece);
+  return [turnedBox(p.x, p.y, w, seat, p.turn, 0, (seat - d) / 2), turnedBox(p.x, p.y, end, d - seat, p.turn, side * (w - end) / 2, seat / 2)];
+}
 
 /** Whether two convex shapes overlap by more than `slack`. Touching isn't overlapping. */
 export function overlap(a: Polygon, b: Polygon, slack = 1e-6): boolean {
@@ -26,6 +34,17 @@ export function overlap(a: Polygon, b: Polygon, slack = 1e-6): boolean {
 function toSegment([px, py]: Point, [ax, ay]: Point, [bx, by]: Point): number {
   const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
   return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+/** How far a spot is from a convex shape, 0 inside it. */
+export function away(x: number, y: number, s: Polygon): number {
+  let best = Infinity, inside = true, side = 0;
+  for (let i = 0; i < s.length; i++) {
+    const a = s[i]!, b = s[(i + 1) % s.length]!, turn = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+    if (turn * side < 0) inside = false;
+    side ||= turn;
+    best = Math.min(best, toSegment([x, y], a, b));
+  }
+  return inside ? 0 : best;
 }
 /** Shortest distance between two convex shapes, 0 when they touch or overlap. */
 export function distance(a: Polygon, b: Polygon): number {

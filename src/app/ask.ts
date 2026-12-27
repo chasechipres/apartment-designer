@@ -1,6 +1,6 @@
 // The box where someone types a change to their room, on the Claude page only.
 import { trouble, type Asker, type Turn } from '../shop/claude.ts';
-import { describe, tools, turns } from '../shop/ask.ts';
+import { describe, tools, turns, type Context } from '../shop/ask.ts';
 import type { Settings } from './settings.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -9,6 +9,8 @@ const IDEAS = ['Make the walls dark green', 'Make the rug round', 'Make it cozie
 interface Page { settings: Settings; ask: Asker; /** Where they stand, and a spot they look at. */ spot(): { at: readonly [number, number]; to: readonly [number, number] }; /** Draws the room again. */ show(): void; /** Saves it, as one step to undo. Says whether it's different. */ save(): boolean; undo(): void; gone(): void }
 
 export class Ask {
+  /** What "it" or "the table" may mean. `tapped` is the piece they tapped since the last wish. */
+  readonly context: Context = {};
   private readonly page: Page; private readonly talk: Turn[] = []; private running: AbortController | null = null; private news = ''; private readonly wish = $<HTMLInputElement>('wish'); private readonly send = $<HTMLButtonElement>('send'); private readonly log = $('talk');
   constructor(page: Page) {
     this.page = page;
@@ -32,10 +34,13 @@ export class Ask {
     this.wish.value = ''; this.send.textContent = 'Stop'; this.log.querySelector('.ideas')?.remove(); this.log.querySelector('.back')?.remove();
     one.append(el('strong', wish), said); this.log.prepend(one); this.draw(); // the newest is next to the box
     let did = 0, answer = '', over = false;
+    const about = this.context.tapped, before = this.context.last;
     try {
-      const { text: all } = await page.ask(turns(describe(page.settings, at, to), this.talk, wish), { signal: call.signal, tools: tools(page.settings, () => { did++; page.show(); said.textContent = 'Changing the room'; }), onText: ({ text: t }) => { said.textContent = t; } });
+      const { text: all } = await page.ask(turns(describe(page.settings, at, to, this.context), this.talk, wish), { signal: call.signal, tools: tools(page.settings, () => { did++; page.show(); said.textContent = 'Changing the room'; }, this.context), onText: ({ text: t }) => { said.textContent = t; } });
       answer = all.trim();
     } catch (e) { const t = trouble(e, true); answer = [t?.say ?? 'Stopped.', did ? 'What it changed before that is still there.' : ''].filter(Boolean).join(' '); over = Boolean(t?.over); }
+    if (this.context.last === before && about != null) this.context.last = [about]; // they tapped it and only asked about it
+    this.context.tapped = null;
     this.running = null; this.send.textContent = 'Send'; said.textContent = answer; this.news = answer; this.draw();
     this.talk.push({ role: 'user', content: wish }, { role: 'assistant', content: answer });
     if (page.save() && did) { const b = el('button', 'Undo', 'back'); b.type = 'button'; b.onclick = () => { page.undo(); b.remove(); said.textContent = 'Undone.'; this.talk.push({ role: 'user', content: '(They pressed Undo, so that change is gone.)' }); this.wish.focus(); }; one.append(b); }

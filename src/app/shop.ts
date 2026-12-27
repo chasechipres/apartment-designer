@@ -16,7 +16,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const el = (tag: string, text = '', name = '') => { const e = document.createElement(tag); e.textContent = text; if (name) e.className = name; return e; };
 const size = (p: Pick<Piece, 'w' | 'd' | 'h' | 'kind'>, not: string[] = []) => ([['w', 'wide'], ['d', 'deep'], ...(p.kind === 'rug' ? [] : [['h', 'high']])] as ['w' | 'd' | 'h', string][]).filter(([k]) => !not.includes(k)).map(([k, s]) => `${feetAndInches(p[k])} ${s}`).join(', ');
 interface Result { found: Found; now: Placed; bad: string[] }
-interface Answer { results: Result[]; dropped: number }
+interface Answer { results: Result[]; /** Nothing matched, so these are the closest there were. */ near: boolean; dropped: number }
 
 export class Shop {
   private readonly room: Room; private readonly view: View; private readonly kept = new Map<string, Answer>(); private readonly settings: Settings; private readonly changed: () => void;
@@ -51,9 +51,10 @@ export class Shop {
     this.note.textContent = this.running ? 'Claude is looking for close matches. It can take a minute.' : answer ? this.say(answer) : pick ? 'You picked this one earlier. Check the price at the shop.' : about === null ? '' : `Your budget leaves about ${dollars(about)} for this.`;
     this.row.replaceChildren(...(all.length ? [this.card(null, !pick), ...all.map(r => this.card(r, r === pick))] : []));
   }
-  private say({ results: r, dropped }: Answer) {
+  private say({ results: r, near, dropped }: Answer) {
     const left = dropped ? ` I left out ${dropped} that ${dropped === 1 ? 'wasn’t' : 'weren’t'} close enough.` : '';
-    return r.length ? `${r.length === 1 ? '1 close match' : `${r.length} close matches`}.${left} Pictures are drawn from each listing, not shop photos. Prices can change.` : `No close matches${this.settings.shops === 'amazon' ? ' on Amazon' : ''}.${left} Search again, or look yourself.`;
+    if (near && r.length) return `Nothing matched closely${this.settings.shops === 'amazon' ? ' on Amazon' : ''}. ${r.length === 1 ? 'This is the closest real one' : `These are the ${r.length} closest real ones`}, and each says how it differs. Pictures are drawn from each listing, not shop photos. Prices can change.`;
+    return r.length ? `${r.length === 1 ? '1 close match' : `${r.length} close matches`}.${left} Pictures are drawn from each listing, not shop photos. Prices can change.` : `Claude looked twice and found nothing to show${this.settings.shops === 'amazon' ? ' on Amazon. All shops, in the settings, looks wider' : ''}. ${this.settings.shops === 'amazon' ? 'Search Amazon myself' : 'Search all shops myself'} opens a search with simpler words.`;
   }
   private card(r: Result | null, on: boolean) {
     const { picks, budget } = this.settings, drawn = this.first[this.index!]!.piece, index = this.index!, li = el('li'), b = el('button') as HTMLButtonElement, img = document.createElement('img');
@@ -64,6 +65,7 @@ export class Shop {
     if (r) {
       const not = unsaid(drawn, r.found);
       b.append(el('strong', r.found.price === null ? 'No price listed' : dollars(r.found.price), r.found.price === null ? 'quiet' : ''), el('span', r.found.name), el('small', not.length === (drawn.kind === 'rug' ? 2 : 3) ? 'No size listed' : size(piece, not)));
+      if (r.found.differs) b.append(el('small', r.found.differs[0]!.toUpperCase() + r.found.differs.slice(1)));
       if (r.bad.length) b.append(el('small', r.bad[0], 'bad')); else b.append(el('small', not.length ? 'Can’t check the fit' : 'Fits here', not.length ? '' : 'good'));
       const left = sum(new Map([...picks].filter(([i]) => i !== index)), budget).left;
       if (left !== null && r.found.price !== null && r.found.price > left) b.append(el('small', `${dollars(r.found.price - left)} over your budget`, 'bad'));
@@ -86,9 +88,11 @@ export class Shop {
     const call = this.running = new AbortController(), { index, key } = this, { shops, style, colors, picks, budget } = this.settings, old = this.first[index]!;
     this.draw();
     try {
-      const { text, sources } = await this.search(question(old.piece, style, shops, colors, share(index, this.first, picks, budget)), call.signal), { found, dropped } = matches(text, sources, old.piece, shops);
-      const results = found.map(f => this.result(index, f));
-      this.kept.set(key, { results: [...results.filter(r => !r.bad.length), ...results.filter(r => r.bad.length)], dropped }); // what fits comes first
+      const look = async (closest: boolean) => { const { text, sources } = await this.search!(question(old.piece, style, shops, colors, share(index, this.first, picks, budget), closest), call.signal); return matches(text, sources, old.piece, shops); };
+      let { found, near, dropped } = await look(false);
+      if (!found.length && !near.length && this.running === call) { this.note.textContent = 'No close match yet. Looking again with simpler words.'; const more = await look(true); near = [...more.found, ...more.near]; dropped += more.dropped; }
+      const results = (found.length ? found : near).map(f => this.result(index, f));
+      this.kept.set(key, { results: [...results.filter(r => !r.bad.length), ...results.filter(r => r.bad.length)], near: !found.length, dropped }); // what fits comes first
       if (this.running === call) { this.running = null; this.draw(); }
     } catch (e) {
       if (this.running !== call) return;

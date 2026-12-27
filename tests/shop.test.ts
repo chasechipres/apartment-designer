@@ -5,7 +5,7 @@ import { corner, cornerLayout } from '../src/plan/examples.ts';
 import { CHOICES, PARTS, paints } from '../src/scene/colors.ts';
 import { parseBudget, share, sum } from '../src/shop/budget.ts';
 import { replace, troubles } from '../src/shop/fit.ts';
-import { coat, matches, question, revive, shopSearch, sized, unsaid, words, type Found } from '../src/shop/links.ts';
+import { coat, matches, plainWords, question, revive, shopSearch, sized, unsaid, words, type Found } from '../src/shop/links.ts';
 
 const A = 'https://www.amazon.com/a-sofa/dp/B0AAAAAAA1', B = 'https://www.amazon.com/b-sofa/dp/B0AAAAAAA2', W = 'https://www.wayfair.com/home/pdp/a-sofa-abc123.html';
 const sources = [A, B, W, 'https://www.amazon.com/s?k=sofa'].map(url => ({ url, title: 'A sofa' }));
@@ -19,10 +19,16 @@ test('a match has to be on a page the search returned', () => {
   assert.equal(m.found[0]!.price, 499.99);
   assert.equal(m.dropped, 3);
 });
-test('things that look different are left out: form, color, or a width far off', () => {
+test('things that look different are no match: form, color, or a width far off', () => {
   const m = matches(answer({ ...good, form_matches: 'no' }, { ...good, url: B, width: 120 }, { ...good, url: W, color_matches: 'no' }), sources, PIECES.sofa, 'any');
   assert.equal(m.found.length, 0);
-  assert.equal(m.dropped, 6);
+  assert.deepEqual(m.near.map(f => f.differs), ['a different form', '32 inches wider', 'beige color']);
+  assert.equal(matches(answer(good, { ...good, url: B, color_matches: 'no', differs: 'dark gray' }), sources, PIECES.sofa, 'any').dropped, 4, 'with a match, the rest stays out');
+});
+test('the closest products are real pages of the same kind of thing, and say how they differ', () => {
+  const m = matches(answer({ ...good, color_matches: 'no', differs: 'gray, and 10 inches wider' }, { ...good, url: B, kind_matches: 'no', differs: 'a sofa cover' }, { ...good, url: 'https://www.amazon.com/made-up/dp/B0AAAAAAA9', differs: 'gray' }), sources, PIECES.sofa, 'amazon');
+  assert.deepEqual(m.near.map(f => [f.url, f.differs]), [[A, 'gray, and 10 inches wider']]);
+  assert.equal(revive(m.near[0])!.differs, 'gray, and 10 inches wider');
 });
 test('Amazon only leaves other shops out, and any shop still leaves IKEA out', () => {
   const ikea = 'https://www.ikea.com/us/en/p/soderhamn-sofa-s1/';
@@ -34,7 +40,7 @@ test('what a listing leaves out stays unknown, and nonsense counts as left out',
   const [f] = matches(answer({ ...good, price: null, width: '88 in', depth: 0, height: 'tall', hex: 'red' }), sources, PIECES.sofa, 'amazon').found;
   assert.deepEqual([f!.price, f!.w, f!.d, f!.h, f!.hex], [null, 88, null, null, null]);
   assert.deepEqual(unsaid(PIECES.sofa, f!), ['d', 'h']);
-  assert.deepEqual(matches('Sorry, nothing.', sources, PIECES.sofa, 'amazon'), { found: [], dropped: 0 });
+  assert.deepEqual(matches('Sorry, nothing.', sources, PIECES.sofa, 'amazon'), { found: [], near: [], dropped: 0 });
 });
 test('a product is drawn at its listed size and color', () => {
   assert.deepEqual((({ w, d, h }) => [w, d, h])(sized(PIECES.sofa, found({ w: 80, h: 30 }))), [80, 37, 30]);
@@ -48,8 +54,15 @@ test('the search describes the drawn piece, and the plain search is a search', (
   assert.equal(words(PIECES.coffee, 'midcentury'), 'mid-century modern walnut oval coffee table 44 inch');
   const q = question(PIECES.sofa, 'japandi', 'amazon');
   assert.match(q, /not curved/); assert.match(q, /88 wide, 37 deep and 33 high/); assert.match(q, /\/dp\//);
-  assert.equal(shopSearch(PIECES.sofa, 'japandi', 'amazon'), 'https://www.amazon.com/s?k=Japandi+oatmeal+beige+sofa+88+inch');
-  assert.equal(new URL(shopSearch(PIECES.sofa, 'japandi', 'any')).searchParams.get('q'), 'Japandi oatmeal beige sofa 88 inch');
+  assert.equal(shopSearch(PIECES.sofa, 'japandi', 'amazon'), 'https://www.amazon.com/s?k=beige+sofa');
+  assert.equal(new URL(shopSearch(PIECES.sofa, 'japandi', 'any')).searchParams.get('q'), 'beige sofa');
+  assert.match(question(PIECES.sofa, 'japandi', 'amazon', {}, null, true), /come closest to.*\n[^]*"beige sofa", then "sofa" alone/);
+});
+test('the shop link uses a few everyday words for every piece, style and color', () => {
+  for (const style of ['japandi', 'midcentury', 'scandinavian'] as const) for (const p of Object.values(PIECES)) for (const color of [undefined, 'warm clay #B9826A', 'dusty mauve #A88A99', 'fog #C9CDD0']) {
+    const text = plainWords({ ...p, ...(color && p.kind !== 'plant' && { color }) }, style); assert.ok(text.split(' ').length <= 6, text); assert.doesNotMatch(text, /\d|inch|japandi|modern|scandi|#|,/i);
+  }
+  assert.equal(plainWords(PIECES.sectional, 'japandi'), 'beige sectional sofa');
 });
 
 const at = (kind: string) => cornerLayout.findIndex(p => p.piece.kind === kind);

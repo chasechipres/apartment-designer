@@ -16,7 +16,7 @@ type Light = Map<string, Float32Array>;
 type Spots = (Placed | null)[];
 export class Room {
   home: Home; onChange: (() => void) | undefined;
-  private readonly first: Home; private readonly view: View; private readonly base: Record<StyleId, Light>; private coats: ReadonlyMap<number, Coat> = new Map(); private readonly kept = new Map<string, Light>(); private style: StyleId | null = null; private colors: Colors = {}; private work: Measure | null = null;
+  private readonly first: Home; private readonly view: View; private readonly base: Record<StyleId, Light>; private coats: ReadonlyMap<number, Coat> = new Map(); private readonly kept = new Map<string, Light>(); private style: StyleId | null = null; private colors: Colors = {}; private work: Measure | null = null; private now: { look: string; light: Light } | null = null;
 
   constructor(view: View, home: Home, parts: Part[], packed: Record<StyleId, Uint8Array>) {
     this.view = view; this.first = this.home = home;
@@ -38,10 +38,10 @@ export class Room {
     if (changed.length) this.onChange?.();
   }
   private relight(parts: Part[]) {
-    const { home } = this, style = this.style!, base = this.base[style], wall = this.colors.wall, first = this.first.layout;
+    const { home } = this, style = this.style!, wall = this.colors.wall, look = JSON.stringify([style, wall]), base = wall && this.now?.look === look ? this.now.light : this.base[style], first = this.first.layout;
     const swapped = new Set(Array.from({ length: Math.max(first.length, home.layout.length) }, (_, i) => i).filter(i => this.coats.has(i) || JSON.stringify(first[i] ?? null) !== JSON.stringify(home.layout[i] ?? null))), name = JSON.stringify([style, wall, [...swapped].map(i => [i, home.layout[i], this.coats.get(i)])]), ready = this.kept.get(name);
     this.work?.stop(); this.work = null;
-    if ((!swapped.size && !wall) || ready) { this.view.shine((p, m) => ready?.get(key(p, m)) ?? base.get(key(p, m))!); return; }
+    if ((!swapped.size && !wall) || ready) { const light = ready ?? this.base[style]; this.now = { look, light }; this.view.shine((p, m) => light.get(key(p, m))!); return; }
     // walls send back most of the light, so a new color on them changes all of it. The other colors change too little to see
     // at once: the new piece gets the old one's usual light. Then the right one is measured in the background
     const light: Light = new Map(parts.map(p => {
@@ -67,7 +67,7 @@ export class Room {
       even(parts, lit, list);
       let o = 0;
       const done: Light = new Map(parts.map(p => { const n = p.geometry.getAttribute('position').count * 3; return [key(p.piece, p.material), lit.subarray(o, o += n)]; }));
-      this.kept.set(name, done);
+      this.kept.set(name, done); this.now = { look, light: done };
       if (this.kept.size > 8) this.kept.delete(this.kept.keys().next().value!); // about 1.6 MB each
       this.view.shine((p, m) => done.get(key(p, m))!);
     }, () => work.stop()); // without workers the quick light stays
