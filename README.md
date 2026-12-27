@@ -55,6 +55,7 @@ npm run page:check 1a2b3c4d   # is this, from the live page's Settings, the righ
 ## What you need to run it
 
 A recent browser. It draws with **WebGPU** where the browser has it, and with **WebGL 2** otherwise: the same room, light and controls.
+With neither, it says what's missing.
 Settings says which one is in use, and how many frames a second it manages while you move. It lowers the sharpness
 while you move if frames come too slowly.
 

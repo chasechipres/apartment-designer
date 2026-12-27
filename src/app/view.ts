@@ -27,7 +27,7 @@ export class View {
   /** Starts the renderer: WebGPU where the browser has it, WebGL otherwise. */
   static async open(canvas: HTMLCanvasElement, apartment: Apartment, parts: Part[], textures: Textures, forceWebGL = false): Promise<View> {
     const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, forceWebGL, powerPreference: 'high-performance' });
-    await renderer.init();
+    try { await renderer.init(); } catch (e) { throw document.createElement('canvas').getContext('webgl2') ? e : new Error('It needs 3D graphics, which are off or missing here. Try another browser, or turn on graphics acceleration in this one.'); }
     return new View(renderer, apartment, parts, textures);
   }
 
