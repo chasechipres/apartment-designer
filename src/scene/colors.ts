@@ -1,4 +1,5 @@
-// Colors to pick for the room, on top of a style. Each has the name a shop would use, since the search asks for it.
+// Colors to pick for the room, on top of a style. Each has a plain name.
+import type { Piece, PieceKind } from '../plan/types.ts';
 import type { MaterialName } from './styles.ts';
 
 export type Part = 'wall' | 'fabric' | 'wood' | 'accent';
@@ -15,7 +16,7 @@ export const CHOICES: Record<Part, { title: string; of: Choice[] }> = {
   accent: { title: 'Pillows and armchair', of: [{ name: 'moss green', paint: '#4A5043' }, { name: 'light blue', paint: '#8FB4CC' }, { name: 'burgundy red', paint: '#7C2A33' }, { name: 'mustard yellow', paint: '#C08A2E' }, { name: 'taupe', paint: '#B9B09E' }, { name: 'dusty pink', paint: '#C99A92' }, { name: 'black', paint: '#2A2724' }] },
 };
 export const PARTS = Object.keys(CHOICES) as Part[];
-/** Any other color: a name and its hex, like `dark green #2F4A3A`. The name goes in a search. */
+/** Any other color: a name and its hex, like `dark green #2F4A3A`. */
 export function tint(v: unknown): { name: string; hex: string; text: string } | null {
   const m = typeof v === 'string' ? /^([a-z][a-z -]{0,29}?)[ ,(]+(#[0-9a-f]{6})\)?$/i.exec(v.trim()) : null, name = m?.[1]!.toLowerCase() ?? '', hex = m?.[2]!.toUpperCase() ?? '';
   return m ? { name, hex, text: `${name} ${hex}` } : null;
@@ -34,3 +35,9 @@ export function paints(c: Colors): Paints {
   const wall = paintOf('wall', c.wall), fabric = paintOf('fabric', c.fabric), wood = paintOf('wood', c.wood), accent = paintOf('accent', c.accent);
   return { ...(wall && { wall }), ...(fabric && { fabric }), ...(wood && { wood }), ...(accent && { accent, fabric2: accent, throw: accent }) };
 }
+/** The material that has a piece's main color. */
+const MAIN: Record<PieceKind, MaterialName | null> = { sofa: 'fabric', sectional: 'fabric', armchair: 'fabric2', coffee: 'wood', tv: 'wood', rug: 'rug', lamp: 'metal', table: 'wood', desk: 'wood', bed: 'wood', nightstand: 'wood', dresser: 'wood', bookcase: 'wood', sideboard: 'wood', plant: null };
+/** Whether a piece has one main color to change. */
+export const paintable = (p: Piece) => MAIN[p.kind] !== null;
+/** Paint for a piece with a color of its own. Wood keeps a grain. */
+export function ownCoat(p: Piece): Paints { const t = tint(p.color), main = MAIN[p.kind]; return t && main ? { [main]: main === 'wood' ? grain(t.hex) : t.hex } : {}; }

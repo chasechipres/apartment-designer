@@ -5,14 +5,13 @@ import { distance, footprints, rectPolygon } from '../plan/geometry.ts';
 import { PIECES } from '../plan/pieces.ts';
 import { seats, settle, wallOf, type Want } from '../plan/settle.ts';
 import type { Piece, PieceKind, Placed, Rect, Shape, Wall } from '../plan/types.ts';
-import { PARTS, colorFor, tint, type Colors } from '../scene/colors.ts';
+import { PARTS, colorFor, ownCoat, paintable, tint, type Colors } from '../scene/colors.ts';
 import { SHOWN, STYLE_ORDER } from '../scene/home.ts';
 import type { StyleId } from '../scene/styles.ts';
 import { checker, reachable, replace, walker } from '../shop/fit.ts';
-import { coat, ownCoat, paintable, revive, sized, type Found } from '../shop/links.ts';
 
 /** `ids` name the pieces by their number: the room's own first, then added ones, like `armchair 2`. `edits` has null for a piece that's taken out. */
-export interface Mine { style: StyleId; colors: Colors; budget: number | null; ids: string[]; edits: Map<number, Placed | null>; picks: Map<number, Found> }
+export interface Mine { style: StyleId; colors: Colors; ids: string[]; edits: Map<number, Placed | null> }
 const MOST = 24; // pieces in the room at once, an estimate of what a phone still draws smoothly
 const { apartment, layout: FIRST } = SHOWN, OWN: string[] = FIRST.map(p => p.piece.kind), room = apartment.rooms[0]!.rect;
 const isKind = (k: string): k is PieceKind => Object.hasOwn(PIECES, k);
@@ -25,13 +24,10 @@ const isShape = (v: unknown): v is Shape => v === 'round' || v === 'oval' || v =
 const tenth = (n: number) => Math.round(n * 10) / 10;
 const between = (v: unknown, low: number, high: number) => typeof v === 'number' && v >= low && v <= high ? tenth(v) : null; // false for NaN too
 
-export const fresh = (): Mine => ({ style: STYLE_ORDER[0]!, colors: {}, budget: null, ids: [...OWN], edits: new Map(), picks: new Map() });
-/** Every piece as it's drawn, before any product takes its place. */
-export const drawn = (m: Mine): (Placed | null)[] => m.ids.map((_, i) => m.edits.has(i) ? m.edits.get(i)! : FIRST[i] ?? null);
-const picked = (p: Placed, f: Found | undefined) => f ? replace(apartment, p, sized(p.piece, f)) : p;
-/** Every piece as it stands in the room, with the products someone picked. */
-export const shown = (m: Mine) => drawn(m).map((p, i) => p && picked(p, m.picks.get(i)));
-export const coats = (m: Mine) => new Map(drawn(m).flatMap((p, i) => { const f = m.picks.get(i), c = p ? (f && f.url !== null ? coat(p.piece, f) : ownCoat(p.piece)) : {}; return Object.keys(c).length ? [[i, c] as const] : []; }));
+export const fresh = (): Mine => ({ style: STYLE_ORDER[0]!, colors: {}, ids: [...OWN], edits: new Map() });
+/** Every piece as it stands in the room. */
+export const shown = (m: Mine): (Placed | null)[] => m.ids.map((_, i) => m.edits.has(i) ? m.edits.get(i)! : FIRST[i] ?? null);
+export const coats = (m: Mine) => new Map(shown(m).flatMap((p, i) => { const c = p ? ownCoat(p.piece) : {}; return Object.keys(c).length ? [[i, c] as const] : []; }));
 const whole = (l: (Placed | null)[]) => l.filter(p => p !== null);
 
 /** Sizes a kind of piece can have, from half to nearly twice a typical one. Estimates. */
@@ -42,12 +38,12 @@ function sizes(kind: PieceKind, w: unknown, d: unknown, h: unknown): Pick<Piece,
 }
 
 // ---- saving ----
-type Saved = { style?: unknown; colors?: unknown; budget?: unknown; pieces?: unknown; picks?: unknown };
+type Saved = { style?: unknown; colors?: unknown; pieces?: unknown; /** Only in rooms saved before January 2027, when a piece could stand for a product. */ picks?: unknown };
 /** The color and the form, when they aren't the usual ones. */
 const tail = (p: Piece) => { const form = p.side ?? p.shape, own = form !== (PIECES[p.kind].side ?? PIECES[p.kind].shape); return [...(p.color || own ? [p.color ?? null] : []), ...(own ? [form] : [])]; };
 export function write(m: Mine): Saved {
   const pieces = Object.fromEntries([...m.edits].filter(([i, p]) => p || i < OWN.length).map(([i, p]) => [m.ids[i]!, p ? [p.x, p.y, p.turn, p.piece.w, p.piece.d, p.piece.h, ...tail(p.piece)] : 0]));
-  return { style: m.style, ...(Object.keys(m.colors).length && { colors: m.colors }), ...(m.budget !== null && { budget: m.budget }), ...(m.edits.size && { pieces }), ...(m.picks.size && { picks: [...m.picks].map(([i, f]) => [m.ids[i]!, f]) }) };
+  return { style: m.style, ...(Object.keys(m.colors).length && { colors: m.colors }), ...(m.edits.size && { pieces }) };
 }
 /** Takes what's right out of anything, and counts what it had to leave out. */
 export function read(v: unknown): { mine: Mine; dropped: number } {
@@ -56,7 +52,6 @@ export function read(v: unknown): { mine: Mine; dropped: number } {
   const style = STYLE_ORDER.find(id => id === s.style);
   if (style) m.style = style; else if (s.style !== undefined) dropped++;
   for (const [k, c] of entries(s.colors)) { const part = PARTS.find(p => p === k), color = part && colorFor(part, c); if (color) m.colors[part] = color; else dropped++; }
-  if (typeof s.budget === 'number' && s.budget >= 1 && s.budget <= 1e6) m.budget = Math.round(s.budget); else if (s.budget !== undefined && s.budget !== null) dropped++;
   for (const [id, e] of entries(s.pieces)) {
     const kind = kindOf(id), own = OWN.indexOf(id);
     if (e === 0 && own >= 0) { m.edits.set(own, null); continue; }
@@ -66,10 +61,12 @@ export function read(v: unknown): { mine: Mine; dropped: number } {
     if (check(apartment, [p]).some(q => q.type === 'outside')) { dropped++; continue; }
     m.edits.set(own >= 0 ? own : m.ids.push(id) - 1, p);
   }
-  const there = drawn(m);
-  for (const e of Array.isArray(s.picks) ? s.picks as unknown[] : []) { // the first version kept a piece's number
-    const [id, f] = Array.isArray(e) ? e as unknown[] : [], i = typeof id === 'number' ? id : m.ids.indexOf(String(id)), found = there[i] ? revive(f) : null;
-    if (found) m.picks.set(i, found); else dropped++;
+  const there = shown(m);
+  for (const e of Array.isArray(s.picks) ? s.picks as unknown[] : []) { // the piece keeps the size and color of the product it stood for. The first version kept a piece's number
+    const [id, v] = Array.isArray(e) ? e as unknown[] : [], i = typeof id === 'number' ? id : m.ids.indexOf(String(id)), p = there[i], f = (v && typeof v === 'object' ? v : null) as Partial<Record<'w' | 'd' | 'h' | 'shape' | 'color' | 'hex', unknown>> | null;
+    const size = p && f && sizes(p.piece.kind, f.w ?? p.piece.w, f.d ?? p.piece.d, f.h ?? p.piece.h), color = p && f?.hex && paintable(p.piece) ? tint(`${String(f.color)} ${String(f.hex)}`) ?? tint(`own color ${String(f.hex)}`) : null;
+    const now = p && size && typeof size !== 'string' ? replace(apartment, p, { ...p.piece, ...size, ...(p.piece.shape && isShape(f!.shape) && { shape: f!.shape }), ...(color && { color: color.text }) }) : null, at = now && { ...now, x: tenth(now.x), y: tenth(now.y) };
+    if (at && !check(apartment, [at]).some(q => q.type === 'outside')) m.edits.set(i, at); else dropped++;
   }
   return { mine: m, dropped };
 }
@@ -103,7 +100,7 @@ export async function unpack(text: string): Promise<{ mine: Mine; dropped: numbe
 
 // ---- names ----
 /** What each piece is called, as people see it, in small letters: `coffee table`, `floor lamp 2`. Null where one was taken out. */
-export const names = (m: Mine): (string | null)[] => drawn(m).map((p, i) => p && nameFor(m.ids[i]!).toLowerCase());
+export const names = (m: Mine): (string | null)[] => shown(m).map((p, i) => p && nameFor(m.ids[i]!).toLowerCase());
 const plain = (v: unknown) => typeof v === 'string' ? v.trim().toLowerCase().replace(/^the /, '').slice(0, 40) : '';
 /** Which piece a name means. Throws with a question when it could be two, and with what there is when it's none. */
 function find(called: string, ids: string[], there: (Placed | null)[]): number {
@@ -134,14 +131,14 @@ interface Job { i: number; id: string; old: Placed | null; piece: Piece; /** The
  */
 export function arrange(m: Mine, list: unknown, keep: unknown = []): string[] {
   if (!Array.isArray(list) || !list.length || list.length > MOST) throw new Error(`Give a list of 1 to ${MOST} changes`);
-  const ids = [...m.ids], base = drawn(m), edits = new Map(m.edits), picks = new Map(m.picks), done: string[] = [], jobbed = new Set<number>(), out: { i: number; was: Placed }[] = [], jobs: Job[] = [];
-  const real = (i: number, p: Placed) => picked(p, picks.get(i)), now = base.map((p, i) => p && real(i, p));
+  const ids = [...m.ids], base = shown(m), edits = new Map(m.edits), done: string[] = [], jobbed = new Set<number>(), out: { i: number; was: Placed }[] = [], jobs: Job[] = [];
+  const now = [...base];
   const changes = (list as unknown[]).map(v => { const c = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>; return { c, has: (k: string) => c[k] !== undefined && c[k] !== null }; });
   // what goes away first, so a new piece can have its place
   for (const { c } of changes) if (c.remove === true) {
     const i = find(plain(c.id), ids, base);
     if (jobbed.has(i)) throw new Error(`"${plain(c.id)}" is in the list twice`);
-    jobbed.add(i); out.push({ i, was: now[i]! }); edits.set(i, null); picks.delete(i); done.push(`took out ${nameFor(ids[i]!).toLowerCase()}`);
+    jobbed.add(i); out.push({ i, was: now[i]! }); edits.set(i, null); done.push(`took out ${nameFor(ids[i]!).toLowerCase()}`);
   }
   for (const { c, has } of changes) {
     if (c.remove === true) continue;
@@ -158,7 +155,6 @@ export function arrange(m: Mine, list: unknown, keep: unknown = []): string[] {
     }
     jobbed.add(i);
     const id = nameFor(ids[i]!).toLowerCase(), kind = kindOf(ids[i]!)!, old = has('add') ? null : base[i]!, from = old?.piece ?? { ...PIECES[kind], name: nameFor(ids[i]!) }, resized = ['width', 'depth', 'height', 'shape', 'side'].some(has);
-    if (picks.has(i) && (resized || has('color') && picks.get(i)!.url !== null)) throw new Error(`The ${id} is a real product they picked, so its size and shape are fixed. They can tap it and choose As drawn first`);
     const size = sizes(kind, has('width') ? c.width : from.w, has('depth') ? c.depth : from.d, has('height') ? c.height : from.h), color = has('color') ? tint(c.color) : null;
     if (typeof size === 'string') throw new Error(size);
     if (has('color') && !color) throw new Error('Write a color as a name and a hex, like "dark green #2F4A3A"');
@@ -184,9 +180,9 @@ export function arrange(m: Mine, list: unknown, keep: unknown = []): string[] {
     for (const j of jobs) {
       if (!j.at && !j.same) return null;
       const want = j.at ?? { ...j.old!, piece: j.piece };
-      const spot = (j.same ? [[0, 0] as const] : NEARBY).map(([dx, dy]) => ({ ...want, x: tenth(want.x + dx), y: tenth(want.y + dy) })).find(p => { const s = real(j.i, p); return j.same || inside(s) && !fits([...still.map(q => q.p), ...placed, s], s, now[j.i] ?? undefined).length; });
+      const spot = (j.same ? [[0, 0] as const] : NEARBY).map(([dx, dy]) => ({ ...want, x: tenth(want.x + dx), y: tenth(want.y + dy) })).find(s => j.same || inside(s) && !fits([...still.map(q => q.p), ...placed, s], s, now[j.i] ?? undefined).length);
       if (!spot) return null;
-      at.set(j.i, spot); placed.push(real(j.i, spot));
+      at.set(j.i, spot); placed.push(spot);
     }
     // moving a sofa takes what belongs to it along, so that isn't a small change
     return jobs.some(j => !j.same && j.at && seats(j.at) && (!j.old || Math.hypot(at.get(j.i)!.x - j.old.x, at.get(j.i)!.y - j.old.y) > 24 || at.get(j.i)!.turn !== j.old.turn)) ? null : at;
@@ -194,37 +190,36 @@ export function arrange(m: Mine, list: unknown, keep: unknown = []): string[] {
   /** A whole new layout, without the pieces in `less`, and with what was asked for made smaller. */
   const anew = (scale = 1, less: number[] = [], many?: number): Map<number, Placed> | null => {
     const rest = still.filter(q => !less.includes(q.i)), mine = jobs.map(j => ({ ...j, piece: scaled(j, scale) }));
-    const wants: Want[] = [...mine.map(j => j.same ? { piece: real(j.i, { ...j.old!, piece: j.piece }).piece, from: now[j.i]!, asked: true, stays: true } : { piece: picked({ piece: j.piece, x: 0, y: 0, turn: 0 }, picks.get(j.i)).piece, asked: true, ...(j.at && { at: real(j.i, { ...j.at, piece: j.piece }) }), ...(j.wall && { wall: j.wall }), ...(j.near && { near: j.near }), ...(j.from && { from: j.from }) }), ...rest.map(q => ({ piece: q.p.piece, from: q.p, stays: fixed.has(q.i) }))];
+    const wants: Want[] = [...mine.map(j => j.same ? { piece: j.piece, from: now[j.i]!, asked: true, stays: true } : { piece: j.piece, asked: true, ...(j.at && { at: { ...j.at, piece: j.piece } }), ...(j.wall && { wall: j.wall }), ...(j.near && { near: j.near }), ...(j.from && { from: j.from }) }), ...rest.map(q => ({ piece: q.p.piece, from: q.p, stays: fixed.has(q.i) }))];
     const got = settle(apartment, wants, next => walks(next, room) && reachable(apartment, next), many);
     if (!got) return null;
     const at = new Map<number, Placed>();
-    // a product's spot is kept as the drawn piece's, which it stands in for
-    mine.forEach((j, k) => at.set(j.i, j.same ? { ...j.old!, piece: j.piece } : picks.has(j.i) ? replace(apartment, got[k]!, j.piece) : got[k]!));
-    rest.forEach((q, k) => { const p = got[mine.length + k]!; if (p.x !== q.p.x || p.y !== q.p.y || p.turn !== q.p.turn || p.piece.side !== q.p.piece.side) at.set(q.i, picks.has(q.i) ? replace(apartment, p, base[q.i]!.piece) : { ...p, piece: { ...base[q.i]!.piece, ...(p.piece.side && { side: p.piece.side }) } }); });
+    mine.forEach((j, k) => at.set(j.i, j.same ? { ...j.old!, piece: j.piece } : got[k]!));
+    rest.forEach((q, k) => { const p = got[mine.length + k]!; if (p.x !== q.p.x || p.y !== q.p.y || p.turn !== q.p.turn || p.piece.side !== q.p.piece.side) at.set(q.i, { ...p, piece: { ...base[q.i]!.piece, ...(p.piece.side && { side: p.piece.side }) } }); });
     return at;
   };
-  const scaled = (j: Job, k: number): Piece => { if (k === 1 || j.same || j.piece.kind === 'bed' || j.old && !j.sized || picks.has(j.i)) return j.piece; const s = sizes(j.piece.kind, tenth(j.piece.w * k), tenth(j.piece.d * k), j.piece.h); return typeof s === 'string' ? j.piece : { ...j.piece, ...s }; };
+  const scaled = (j: Job, k: number): Piece => { if (k === 1 || j.same || j.piece.kind === 'bed' || j.old && !j.sized) return j.piece; const s = sizes(j.piece.kind, tenth(j.piece.w * k), tenth(j.piece.d * k), j.piece.h); return typeof s === 'string' ? j.piece : { ...j.piece, ...s }; };
   const stuck = jobs.find(j => !j.same && !wayIn(apartment, j.piece).fits && (!j.old || wayIn(apartment, j.old.piece).fits));
   if (stuck) throw new Error(`The ${stuck.id} wouldn't go through the front door at that size: one of its sides has to be under ${Math.floor(apartment.doors.find(d => d.entry)!.width - 1)} inches. Nothing was changed`);
   const until = performance.now() + PATIENCE, late = () => performance.now() > until;
   let at = simply() ?? anew() ?? anew(1, [], 120), smaller = false;
   // nobody said how big a new piece should be, so a smaller one is fine. A size someone asked for stays, and then this only says what would work
-  if (!at && jobs.some(j => !j.same && (!j.old || j.sized) && j.piece.kind !== 'bed' && !picks.has(j.i))) for (const k of LESS) { const less = late() ? null : anew(k); if (!less) continue; if (jobs.some(j => j.sized && !j.same)) throw new Error(`There's no room for that size, even with the other pieces moved. This size would work: ${jobs.filter(j => !j.same).map(j => `${j.id} ${less.get(j.i)!.piece.w} wide, ${less.get(j.i)!.piece.d} deep`).join('; ')}. Nothing was changed. Offer them that`); at = less; smaller = true; break; }
+  if (!at && jobs.some(j => !j.same && (!j.old || j.sized) && j.piece.kind !== 'bed')) for (const k of LESS) { const less = late() ? null : anew(k); if (!less) continue; if (jobs.some(j => j.sized && !j.same)) throw new Error(`There's no room for that size, even with the other pieces moved. This size would work: ${jobs.filter(j => !j.same).map(j => `${j.id} ${less.get(j.i)!.piece.w} wide, ${less.get(j.i)!.piece.d} deep`).join('; ')}. Nothing was changed. Offer them that`); at = less; smaller = true; break; }
   if (!at) {
     // what would have to go, one piece or two, smaller ones first
     const free = still.filter(q => !fixed.has(q.i) && !['rug', 'plant', 'lamp'].includes(q.p.piece.kind)).sort((a, b) => a.p.piece.w * a.p.piece.d - b.p.piece.w * b.p.piece.d).map(q => q.i), called = (i: number) => nameFor(ids[i]!).toLowerCase();
     const without = [...free.map(i => [i]), ...free.flatMap((i, k) => free.slice(k + 1).map(j => [i, j]))].find(some => !late() && anew(1, some));
     throw new Error(`No layout works, even with the other pieces moved: ${jobs.filter(j => !j.same).map(j => j.id).join(', ')} would leave too little room to walk, sit or open the door. Nothing was changed. ${without ? `It would work without the ${without.map(called).join(' and the ')}. Offer them that, and ask first` : 'Offer something smaller, or to take something out'}`);
   }
-  const made = ids.map((_, i) => at.get(i) ?? (out.some(o => o.i === i) ? null : base[i] ?? null)), stands = made.map((p, i) => p && real(i, p));
+  const made = ids.map((_, i) => at.get(i) ?? (out.some(o => o.i === i) ? null : base[i] ?? null));
   for (const [i, p] of at) edits.set(i, p);
-  const tell = (i: number) => { const p = made[i]!; return `x ${p.x}, y ${p.y}, turn ${p.turn}, ${stands[i]!.piece.w} wide, ${stands[i]!.piece.d} deep, ${where(stands[i]!, stands)}`; };
+  const tell = (i: number) => { const p = made[i]!; return `x ${p.x}, y ${p.y}, turn ${p.turn}, ${p.piece.w} wide, ${p.piece.d} deep, ${where(p, made)}`; };
   for (const j of jobs) {
     const p = at.get(j.i)!, off = j.at ? Math.round(Math.hypot(p.x - j.at.x, p.y - j.at.y)) : 0;
     done.push(`${j.old ? '' : 'added '}${j.id}: ${tell(j.i)}${j.color ? `, ${j.color}` : ''}${smaller && !j.old ? ' (smaller than usual, so that it fits)' : ''}${off > 1 ? ` (${off} inches from the spot asked for, where it didn't fit)` : ''}`);
   }
   for (const i of at.keys()) if (!jobbed.has(i)) done.push(`moved to make room: ${nameFor(ids[i]!).toLowerCase()}: ${tell(i)}. It was ${where(now[i]!, now)}`);
-  Object.assign(m, { ids, edits, picks });
+  Object.assign(m, { ids, edits });
   return done;
 }
 /**
@@ -232,7 +227,7 @@ export function arrange(m: Mine, list: unknown, keep: unknown = []): string[] {
  * else moved. Throws when nothing works.
  */
 export function settleIn(m: Mine, back: string[]): string[] {
-  const now = shown(m), base = drawn(m), all = now.flatMap((p, i) => p ? [{ p, i }] : []), usual = new Set(check(apartment, FIRST).map(p => p.type)), walks = walker(apartment, FIRST), room0 = whole(now);
+  const now = shown(m), all = now.flatMap((p, i) => p ? [{ p, i }] : []), usual = new Set(check(apartment, FIRST).map(p => p.type)), walks = walker(apartment, FIRST), room0 = whole(now);
   if (!check(apartment, room0).some(p => !usual.has(p.type)) && walks(room0, room) && reachable(apartment, room0)) return [];
   const works = (next: Placed[]) => walks(next, room) && reachable(apartment, next), wants = (held: boolean): Want[] => all.map(({ p, i }) => ({ piece: p.piece, from: p, ...(held && back.includes(m.ids[i]!) && { stays: true }) }));
   const got = settle(apartment, wants(true), works) ?? settle(apartment, wants(false), works) ?? settle(apartment, wants(false), works, 120);
@@ -240,7 +235,7 @@ export function settleIn(m: Mine, back: string[]): string[] {
   return all.flatMap(({ p, i }, k) => {
     const q = got[k]!;
     if (q.x === p.x && q.y === p.y && q.turn === p.turn && q.piece.side === p.piece.side) return [];
-    m.edits.set(i, m.picks.has(i) ? replace(apartment, q, base[i]!.piece) : { ...q, piece: { ...base[i]!.piece, ...(q.piece.side && { side: q.piece.side }) } });
+    m.edits.set(i, { ...q, piece: { ...p.piece, ...(q.piece.side && { side: q.piece.side }) } });
     return [m.ids[i]!];
   });
 }

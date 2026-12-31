@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { cornersOf } from '../light/bake.ts';
 import { Floor } from '../plan/path.ts';
+import { sizeOf } from '../plan/scale.ts';
 import { SHOWN, STYLE_ORDER, partsOf } from '../scene/home.ts';
 import { STYLES, type StyleId } from '../scene/styles.ts';
 import { asker } from '../shop/claude.ts';
@@ -13,7 +14,6 @@ import { Room } from './room.ts';
 import { Made } from './made.ts';
 import { coats, shown } from './mine.ts';
 import { Keeper } from './settings.ts';
-import { Shop } from './shop.ts';
 import { swipe } from './swipe.ts';
 import { CALM, View } from './view.ts';
 import { Walk } from './walk.ts';
@@ -32,9 +32,10 @@ async function start() {
 
   // settings for the whole app
   const keeper = new Keeper(), { settings } = keeper, sheets = ['settings', 'list', 'colors', 'ask'].map($), openers = { settings: $('gear'), list: $('list-open'), colors: $('colors-open'), ask: $('ask-open') };
-  const shop = new Shop(room, settings, () => change()), list = new List(settings, i => pick(i), () => change());
+  const list = new List(settings, i => pick(i));
   type Sheet = keyof typeof openers;
   let picked: number | null = null, ask: Ask | null = null;
+  const label = () => { const p = picked === null ? null : room.home.layout[picked]?.piece; if (p) { $('name').textContent = p.name; $('size').textContent = sizeOf(p); } };
   const showing = () => sheets.find(s => !s.hidden)?.id as Sheet | undefined;
   const open = (which: Sheet | null, focus = true) => {
     const was = showing();
@@ -54,7 +55,7 @@ async function start() {
   const show = () => {
     room.show(settings.style, settings.colors, shown(settings), coats(settings));
     if (picked !== null && !room.home.layout[picked]) pick(null);
-    shop.update(); list.draw(); palette.draw(settings.style, settings.colors);
+    label(); list.draw(); palette.draw(settings.style, settings.colors);
     for (const b of styles.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.value === settings.style));
   };
   /** Shows a change and saves it, as one step to undo. */
@@ -69,7 +70,7 @@ async function start() {
     styles.append(b);
   }
 
-  const pick = (i: number | null) => { picked = i; if (i !== null && ask) ask.context.tapped = i; view.pick(i); panel.hidden = i === null; document.body.classList.toggle('picked', i !== null); if (i !== null) { open(null, false); hint.hidden = true; } shop.show(i);
+  const pick = (i: number | null) => { picked = i; if (i !== null && ask) ask.context.tapped = i; view.pick(i); panel.hidden = i === null; document.body.classList.toggle('picked', i !== null); if (i !== null) { open(null, false); hint.hidden = true; } label();
     const low = matchMedia('(max-width:640px)').matches && i !== null;
     view.covered = low ? panel.offsetHeight / canvas.clientHeight : 0;
     if (low) { const p = room.home.layout[i]!, up = p.piece.kind === 'rug' ? 0 : p.piece.h / 2; walk.face(p.x, up, p.y, CALM); }

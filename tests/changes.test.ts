@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arrange, drawn, fresh, misfits, read, shown, write, type Mine } from '../src/app/mine.ts';
+import { arrange, fresh, misfits, read, shown, write, type Mine } from '../src/app/mine.ts';
 import { join, listOf, readList, showing, split, takeBack, type Change } from '../src/app/changes.ts';
 import { SHOWN } from '../src/scene/home.ts';
 import { tools } from '../src/shop/ask.ts';
@@ -13,7 +13,7 @@ class Kept {
   get names() { return showing(this.m, this.list).map(c => c.name); }
   back(name: string) { const c = this.list.find(c => c.name === name); assert.ok(c, `${name} is on the list: ${this.names.join(', ')}`); const r = takeBack(this.m, this.list, c); this.m = r.mine; this.list = r.list; return r.moved; }
 }
-const at = (m: Mine, id: string) => drawn(m)[m.ids.indexOf(id)] ?? null;
+const at = (m: Mine, id: string) => shown(m)[m.ids.indexOf(id)] ?? null;
 const evening = () => new Kept().look({ wall: 'warm clay #B9826A' })
   .do(m => { arrange(m, [{ id: 'sofa', remove: true }, { add: 'l-shaped sofa' }]); }, ['sectional'])
   .do(m => { arrange(m, [{ id: 'dining table', width: 72, depth: 38, shape: 'rectangular' }]); }, ['table']).look({ accent: 'mustard yellow', style: 'midcentury' })

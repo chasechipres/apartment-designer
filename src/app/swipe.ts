@@ -16,7 +16,7 @@ export function swipe(panel: HTMLElement, on: () => boolean, close: () => void) 
     const t = e.touches[0]!, x = t.clientX - from.x, y = t.clientY - from.y;
     if (!pulling) {
       if (Math.hypot(x, y) < 4) return;
-      if (y <= Math.abs(x)) { from = null; return; } // up is a scroll, and sideways is the row of products
+      if (y <= Math.abs(x)) { from = null; return; } // up is a scroll
       pulling = true;
     }
     e.preventDefault();
