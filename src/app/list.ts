@@ -24,13 +24,13 @@ export class List {
     if (document.activeElement !== this.budget) this.budget.value = budget === null ? '' : dollars(budget);
     $('total').textContent = budget === null ? (picks.size ? `${dollars(spent)} so far` : 'Set a budget') : `${dollars(spent)} of ${dollars(budget)}`;
     $('total').classList.toggle('bad', left !== null && left < 0);
-    $('sum').textContent = !picks.size ? 'Nothing picked yet. Tap a piece to find one to buy.' : [left === null ? `${dollars(spent)} so far.` : left < 0 ? `${dollars(-left)} over your budget.` : `${dollars(left)} left.`, unpriced ? `${unpriced} ${unpriced === 1 ? 'pick has' : 'picks have'} no listed price.` : '', 'Prices are from when you found them.'].filter(Boolean).join(' ');
+    $('sum').textContent = !picks.size ? 'Nothing picked yet. Tap a piece to search for one like it.' : [left === null ? `${dollars(spent)} so far.` : left < 0 ? `${dollars(-left)} over your budget.` : `${dollars(left)} left.`, unpriced ? `${unpriced} ${unpriced === 1 ? 'pick has' : 'picks have'} no listed price.` : '', 'Prices are from when you picked them.'].filter(Boolean).join(' ');
     $('things').replaceChildren(...layout.flatMap((p, i) => {
       if (!p) return [];
       const li = el('li'), b = el('button') as HTMLButtonElement, f = picks.get(i), about = share(i, layout, picks, budget);
       b.type = 'button'; b.onclick = () => this.open(i);
       b.append(el('strong', p.piece.name), el('span', f ? (f.price === null ? 'No price' : dollars(f.price)) : about === null ? 'Not picked' : `About ${dollars(about)}`, f ? '' : 'quiet'));
-      if (f) b.append(el('small', `${f.name}, ${f.shop}`));
+      if (f) b.append(el('small', f.url === null ? 'With the price and size you typed' : `${f.name}, ${f.shop}`));
       li.append(b);
       return li;
     }));

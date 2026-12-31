@@ -1,6 +1,6 @@
 # apartment-designer
 
-Walk through a furnished living room in 3D, change its style, tap a piece, and find real ones like it to buy that fit the room.
+Walk through a furnished living room in 3D, change its style, tap a piece, search Amazon or Wayfair for one like it, and see if it fits.
 
 ![A living room in 3D in the afternoon sun: a beige sofa, an oval oak table, a paper lamp and an armchair on a ribbed rug](docs/room.webp)
 
@@ -11,16 +11,14 @@ It's early, and it's one room on purpose. Once this room works well, it grows to
 - **Walk in.** Drag to look, and tap the floor to walk there. With a mouse, drag with the right button to slide sideways, forward or back.
   The arrow keys and WASD walk too. Walls and furniture stop you. Pinch or scroll to zoom.
 - **Three styles:** Japandi, mid-century and Scandinavian change the colors, the picture on the wall and the light that bounces off them.
-- **Colors** for the walls, the sofa, the wood and the pillows, on top of a style. The search asks for them by name. New walls change the
+- **Colors** for the walls, the sofa, the wood and the pillows, on top of a style. The searches ask for them by name. New walls change the
   light in the whole room, which is measured again in the background.
-- **Tap a piece and find ones to buy.** On the Claude page, Claude searches the web for products like the drawn one: same kind, shape,
-  color and material, and close in size. What looks different is left out, and the panel says how many. When nothing matches, Claude looks
-  again with simpler words and shows the closest real ones, each with how it differs. Prices and sizes are there if the listing gave them.
-  The demo opens a shop's own search instead, in a few everyday words like "beige sofa".
-- **Try it in the room.** Tap a match and it takes the drawn piece's place at its listed size and color, and the light round it is measured
-  again. The small pictures are drawn the same way. They aren't the shop's photos, which can't load inside a Claude page.
-- **Does it fit?** Each match is checked in its spot: walls, other furniture, doors, chairs, 30 inches to walk past, and getting it in
-  through the front door. A listing without sizes says so.
+- **Tap a piece and search for one like it.** Search Amazon and Search Wayfair each open that shop's own search. Every kind of furniture has
+  a search written by hand for each style, like "oatmeal linen 3 seater sofa light wood legs 88 inch", with your colors and its real size.
+- **Put what you found in the room.** The page can't see the shop, so you type the price, width, depth and height. The piece takes that size,
+  and the price counts in your budget. It keeps its drawn shape and color. **As drawn** puts it back.
+- **Does it fit?** What you typed is checked in its spot: walls, other furniture, doors, chairs, 30 inches to walk past, and getting it in
+  through the front door.
 - **Ask for a change.** On the Claude page, type what you want, like "make it cozier" or "move the lamp to the window", and Claude moves,
   turns, resizes, recolors, adds or takes out furniture, or changes the colors, style or budget. For something big, like an L-shaped sofa,
   other pieces move to make room, and Claude says which. Everything has to fit, with the front door opening and room to walk. If nothing
@@ -33,8 +31,7 @@ It's early, and it's one room on purpose. Once this room works well, it grows to
 - **Your own copy.** All of this changes only your copy, kept in your browser. Undo goes back up to 20 changes, and Start over brings back
   the room as it was. **Copy my apartment** gives a code, or a link on the demo, that opens the same room on another device.
 - **A budget.** The list behind the room's name shows what you picked, what it costs and what's left. Each piece gets a share of what's
-  left, and the search looks for that price.
-- **One setting for shops.** Amazon only or any shop, for the whole app. It's behind the button next to the title. It's kept in the browser too.
+  left, and the Amazon search opens at that price. Wayfair has no published way to put a price in a link, so you set it there.
 
 ## What's next
 
@@ -49,10 +46,7 @@ It's early, and it's one room on purpose. Once this room works well, it grows to
 | Where | [GitHub Pages](https://chasechipres.github.io/apartment-designer/) | [A page inside Claude](https://claude.ai/artifact/EDEtEeDN8fmFXZS6FXjPkv) |
 | Sign-in | None | Claude |
 | Asking for a change | Not there, since it has no Claude | Claude, on the visitor's own plan |
-| Finding things to buy | A link to Amazon's search or Google Shopping, and one to the Claude page | Claude searches the web, on the visitor's own plan |
-
-Claude's web search only runs for people in the page owner's organization, so anyone else who opens a shared Claude page gets the
-shop search link too.
+| Finding things to buy | Links to Amazon's and Wayfair's own searches | The same |
 
 The demo goes out by itself: every push to `main` runs the tests and publishes the page, once Pages is on (Settings > Pages > Source:
 GitHub Actions). Until then that workflow skips itself.
@@ -65,7 +59,7 @@ npm run page                  # builds the page and writes its name to page.json
 npm run page:check 1a2b3c4d   # is this, from the live page's Settings, the right one?
 ```
 
-`uses` in `page.json` is what the page asks of Claude: a search with the web, and no Comment button. Commenting takes the left click, so
+`uses` in `page.json` is what the page asks of Claude: answers to what people type, and no Comment button. Commenting takes the left click, so
 with that button on, a left drag didn't turn the view.
 
 ## What you need to run it
@@ -77,7 +71,7 @@ while you move if frames come too slowly.
 
 | Tried on | Result |
 | --- | --- |
-| Chromium 158 with WebGL, no graphics card | Works: looking, walking, tapping, styles, trying a product (with made-up results) |
+| Chromium 158 with WebGL, no graphics card | Works: looking, walking, tapping, styles, typing in a product |
 | Chromium 158 with WebGPU, no graphics card | Draws the same room. Tested without a screen |
 | A real phone | Not yet |
 | WebGPU inside the Claude page | Not yet |
@@ -129,20 +123,20 @@ npm test
 
 ## Where links come from
 
-`src/shop/links.ts` writes the search and decides which answers may be shown. A product link is one that the web search returned, on a
-shop's own address, for one product, with any tracking cut off the end. Nothing is scraped and no link is made up. IKEA is left out because
-its terms forbid links to a product.
+`src/shop/links.ts` has the 45 searches, one for each kind of furniture in each style, and makes the two links. Both open a shop's own search
+and say so. Amazon's opens in Home & Kitchen, from 40% of what the budget leaves for the piece up to all of it, so covers and parts mostly stay
+out. The words go to the shop when you tap the link, and nothing about you or your home goes with them. Nothing is scraped, no product link is
+made up, and the page never learns what the shop showed.
 
-Claude reads the price, size, color and material off each listing and compares them with the drawn piece. Price and size are shown as
-Claude reported them, and a missing one stays missing. Prices change, so the shop has the last word. `src/shop/fit.ts` checks each match in
-the room. The search gets the piece, its size, the style, its color and about what to spend on it, and nothing about you or your home.
+`src/shop/fit.ts` checks a typed size in the room. Rooms saved before December 31, 2026 can have a product with its own link, which still
+works. Such a link has to be on a shop's own address, for one product, and IKEA is left out because its terms forbid links to a product.
 
 ## Asking for a change
 
 `src/app/mine.ts` holds one visitor's copy: only what differs from the room the app opens on. The same form is saved in the browser, undone,
 and packed into a code (`apt1-`, squeezed and written as letters). Pieces go by name, like `sofa` or `lamp 2`, so an old code still works when
-the room changes later. Whatever comes back in is checked value by value: names, sizes, colors, spots inside the room, and links that have to be
-a shop's own product page. What isn't right is left out, and the page says how many things that were.
+the room changes later. Whatever comes back in is checked value by value: names, sizes, colors, spots inside the room, prices, and links that have
+to be a shop's own product page. What isn't right is left out, and the page says how many things that were.
 
 `src/shop/ask.ts` is what Claude is told, and the three things it can do: `arrange` furniture, change the `look`, set the `budget`. It sends
 numbers and names, never code. Claude can leave out where something goes, and `arrange` finds the spot. If no layout works, nothing in that
@@ -152,8 +146,6 @@ name and where it stands, what's in view, what you tapped, what you typed, and t
 `src/app/changes.ts` compares the room before and after each request, and keeps every difference as a change of its own: what it was and what
 it became. A newer change of the same thing takes over from the older one, so the list shows what's different now and not a history. Taking
 one back sets only its own facts back, and `settle.ts` makes room when something else has moved in.
-
-Web search can't be used in the same call, so finding products stays with the piece you tap.
 
 ## Changing it
 

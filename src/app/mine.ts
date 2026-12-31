@@ -31,7 +31,7 @@ export const drawn = (m: Mine): (Placed | null)[] => m.ids.map((_, i) => m.edits
 const picked = (p: Placed, f: Found | undefined) => f ? replace(apartment, p, sized(p.piece, f)) : p;
 /** Every piece as it stands in the room, with the products someone picked. */
 export const shown = (m: Mine) => drawn(m).map((p, i) => p && picked(p, m.picks.get(i)));
-export const coats = (m: Mine) => new Map(drawn(m).flatMap((p, i) => { const f = m.picks.get(i), c = p ? (f ? coat(p.piece, f) : ownCoat(p.piece)) : {}; return Object.keys(c).length ? [[i, c] as const] : []; }));
+export const coats = (m: Mine) => new Map(drawn(m).flatMap((p, i) => { const f = m.picks.get(i), c = p ? (f && f.url !== null ? coat(p.piece, f) : ownCoat(p.piece)) : {}; return Object.keys(c).length ? [[i, c] as const] : []; }));
 const whole = (l: (Placed | null)[]) => l.filter(p => p !== null);
 
 /** Sizes a kind of piece can have, from half to nearly twice a typical one. Estimates. */
@@ -158,7 +158,7 @@ export function arrange(m: Mine, list: unknown, keep: unknown = []): string[] {
     }
     jobbed.add(i);
     const id = nameFor(ids[i]!).toLowerCase(), kind = kindOf(ids[i]!)!, old = has('add') ? null : base[i]!, from = old?.piece ?? { ...PIECES[kind], name: nameFor(ids[i]!) }, resized = ['width', 'depth', 'height', 'shape', 'side'].some(has);
-    if (picks.has(i) && (resized || has('color'))) throw new Error(`The ${id} is a real product they picked, so its size, shape and color are fixed. They can tap it and choose As drawn first`);
+    if (picks.has(i) && (resized || has('color') && picks.get(i)!.url !== null)) throw new Error(`The ${id} is a real product they picked, so its size and shape are fixed. They can tap it and choose As drawn first`);
     const size = sizes(kind, has('width') ? c.width : from.w, has('depth') ? c.depth : from.d, has('height') ? c.height : from.h), color = has('color') ? tint(c.color) : null;
     if (typeof size === 'string') throw new Error(size);
     if (has('color') && !color) throw new Error('Write a color as a name and a hex, like "dark green #2F4A3A"');

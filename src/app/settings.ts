@@ -1,10 +1,9 @@
-// What someone chose, kept in this browser: the shops, and their own version of the room with the steps back. A browser that keeps nothing
+// What someone chose, kept in this browser: their own version of the room with the steps back. A browser that keeps nothing
 // starts fresh each time.
-import type { Shops } from '../shop/links.ts';
 import { join, listOf, readList, showing, split, takeBack, type Change } from './changes.ts';
 import { fresh, read, write, type Mine } from './mine.ts';
 
-export interface Settings extends Mine { shops: Shops }
+export type Settings = Mine;
 const KEY = 'apartment-designer settings', BEFORE = 'apartment-designer before', STEPS = 20;
 const get = (key: string): unknown => { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } };
 const put = (key: string, v: unknown) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* it still holds until the page closes */ } };
@@ -19,8 +18,8 @@ const text = (m: Mine) => JSON.stringify(write(m));
 export class Keeper {
   readonly settings: Settings; private readonly before: Step[]; private now: string; private all: Change[];
   constructor() {
-    const s = (get(KEY) ?? {}) as { shops?: unknown; changes?: unknown }, before = get(BEFORE), { mine } = read(s);
-    this.settings = { ...mine, shops: s.shops === 'any' ? 'any' : 'amazon' };
+    const s = (get(KEY) ?? {}) as { changes?: unknown }, before = get(BEFORE), { mine } = read(s);
+    this.settings = mine;
     this.before = (Array.isArray(before) ? before as unknown[] : []).flatMap(step).slice(-STEPS);
     this.now = text(this.settings); this.all = s.changes === undefined ? listOf(mine) : readList(s.changes);
   }
@@ -38,7 +37,7 @@ export class Keeper {
       if (this.before.length > STEPS) this.before.shift();
       this.all = list ?? join(this.all, more); this.now = now; put(BEFORE, this.before);
     }
-    put(KEY, { shops: this.settings.shops, ...write(this.settings), changes: this.all });
+    put(KEY, { ...write(this.settings), changes: this.all });
     return different;
   }
   /** Saves a whole other room, like one from a code. */

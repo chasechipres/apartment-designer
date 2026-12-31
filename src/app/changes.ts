@@ -2,6 +2,7 @@
 import { PARTS, nameOf, type Part } from '../scene/colors.ts';
 import { STYLES } from '../scene/styles.ts';
 import { dollars } from '../shop/budget.ts';
+import type { Found } from '../shop/links.ts';
 import { seats } from '../plan/settle.ts';
 import { called, drawn, fresh, read, settleIn, type Mine } from './mine.ts';
 
@@ -58,7 +59,7 @@ export function split(before: Mine, after: Mine, asked?: string[]): Change[] {
       const c = add([differs(`size ${id}`) ? (w! * d! > W! * D! ? 'bigger' : w! * d! < W! * D! ? 'smaller' : '') : '', color, form === 'left' || form === 'right' ? '' : form, name].filter(Boolean).join(' '), ...look, ...(place ? [`place ${id}`] : []));
       if (differs(`size ${id}`)) main ??= c;
     } else if (place && (!asked || asked.includes(id))) { const c = add(`${name} moved`, `place ${id}`); main ??= c; } else if (place) moved.push(id);
-    if (differs(`pick ${id}`)) add(b.get(`pick ${id}`) ? `picked ${(b.get(`pick ${id}`) as { name: string }).name}` : `${name} as drawn`, `pick ${id}`);
+    if (differs(`pick ${id}`)) { const f = b.get(`pick ${id}`) as Found | undefined; add(!f ? `${name} as drawn` : f.url === null ? `${name} for ${dollars(f.price!)}` : `picked ${f.name}`, `pick ${id}`); };
   }
   for (const id of moved) if (main) main.did[`place ${id}`] = [a.get(`place ${id}`), b.get(`place ${id}`)]; else add(`${low(id)} moved`, `place ${id}`);
   return out;

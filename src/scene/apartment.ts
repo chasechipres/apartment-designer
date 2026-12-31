@@ -20,8 +20,6 @@ function flatten(root: THREE.Object3D, piece: number | null): Part[] {
   });
   return [...by].map(([material, list]) => ({ piece, material, geometry: mergeGeometries(list)! }));
 }
-/** One piece on its own, in the middle of nothing. */
-export const alone = (piece: Placed['piece']): Part[] => flatten(furniture(piece), 0);
 /** `placed` has null where a piece was taken out, so the others keep their number. */
 export function build(a: Apartment, placed: (Placed | null)[], pictures: Picture[] = [], curtains: number[] = []): Part[] {
   const room = shell(a);

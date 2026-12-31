@@ -8,7 +8,6 @@ import { Ask } from './ask.ts';
 import { Carry } from './carry.ts';
 import { List } from './list.ts';
 import { Palette } from './palette.ts';
-import type { Shops } from '../shop/links.ts';
 import { corners, loadTextures, packed } from './assets.ts';
 import { Room } from './room.ts';
 import { Made } from './made.ts';
@@ -33,8 +32,7 @@ async function start() {
 
   // settings for the whole app
   const keeper = new Keeper(), { settings } = keeper, sheets = ['settings', 'list', 'colors', 'ask'].map($), openers = { settings: $('gear'), list: $('list-open'), colors: $('colors-open'), ask: $('ask-open') };
-  const shop = new Shop(room, view, settings, () => change()), list = new List(settings, i => pick(i), () => change());
-  for (const r of document.querySelectorAll<HTMLInputElement>('input[name=shops]')) { r.checked = r.value === settings.shops; r.onchange = () => { settings.shops = r.value as Shops; keeper.save(); shop.update(); }; }
+  const shop = new Shop(room, settings, () => change()), list = new List(settings, i => pick(i), () => change());
   type Sheet = keyof typeof openers;
   let picked: number | null = null, ask: Ask | null = null;
   const showing = () => sheets.find(s => !s.hidden)?.id as Sheet | undefined;
