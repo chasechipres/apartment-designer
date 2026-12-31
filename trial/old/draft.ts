@@ -9,6 +9,7 @@ export interface Settled { apartment: Apartment; /** Marks with no wall to go in
 
 const INSIDE = 5, OUTSIDE = 8; // how thick walls are, estimates for US apartments
 const SNAP = 9; // edges this close are the two sides of one wall
+const SAME = 3; // edges this close are one line that was read a little off (estimate)
 const REACH = 24; // how far from a wall a mark may be
 export const WALLS: Wall[] = ['top', 'right', 'bottom', 'left'];
 export const USUAL: Record<MarkKind, number> = { door: 32, open: 48, window: 60 }; // common widths, estimates
@@ -17,15 +18,19 @@ const upright = (w: Wall) => w === 'left' || w === 'right';
 /** From where to where a wall runs. */
 export const run = (r: Rect, w: Wall): [number, number] => upright(w) ? [r.y, r.y + r.h] : [r.x, r.x + r.w];
 
-/** Moves edges that nearly line up onto one line, with a wall's thickness between the two sides. */
-function line(edges: { at: number; low: boolean; set(v: number): void }[]) {
-  const all = [...edges].sort((a, b) => a.at - b.at);
-  for (let i = 0; i < all.length;) {
-    let j = i + 1;
-    while (j < all.length && all[j]!.at - all[i]!.at <= SNAP) j++;
-    const group = all.slice(i, j), middle = group.reduce((s, e) => s + e.at, 0) / group.length, both = group.some(e => e.low) && group.some(e => !e.low), half = both ? INSIDE / 2 : 0;
+interface Edge { at: number; low: boolean; from: number; to: number; set(v: number): void }
+/** Two edges move as one when they line up, or when they are the two sides of one wall. Walls a little apart in different rooms stay apart. */
+const joined = (a: Edge, b: Edge) => a.low === b.low ? Math.abs(a.at - b.at) <= SAME : Math.min(a.to, b.to) - Math.max(a.from, b.from) > SAME && Math.abs(a.at - b.at) <= SNAP && (a.low ? a.at - b.at : b.at - a.at) > -SAME;
+const mean = (l: Edge[]) => l.reduce((s, e) => s + e.at, 0) / l.length;
+/** Puts edges that belong together on one line, with a wall's thickness between the two sides. */
+function line(edges: Edge[]) {
+  const left = new Set(edges);
+  for (const first of edges) {
+    if (!left.delete(first)) continue;
+    const group = [first];
+    for (const e of group) for (const o of left) if (joined(e, o)) { left.delete(o); group.push(o); }
+    const low = group.filter(e => e.low), high = group.filter(e => !e.low), both = low.length && high.length, middle = both ? (mean(low) + mean(high)) / 2 : mean(group), half = both ? INSIDE / 2 : 0;
     for (const e of group) e.set(Math.round((middle + (e.low ? half : -half)) * 2) / 2);
-    i = j;
   }
 }
 /** The room on the other side of a wall at a place along it, or null for outside. */
@@ -37,8 +42,8 @@ const PRIVATE: RoomKind[] = ['bedroom', 'bath', 'closet', 'kitchen', 'living', '
 
 export function settle(draft: Draft): Settled {
   const rooms = draft.rooms.map(r => ({ ...r, rect: { ...r.rect } })), box = rooms.map(r => ({ l: r.rect.x, r: r.rect.x + r.rect.w, t: r.rect.y, b: r.rect.y + r.rect.h }));
-  line(box.flatMap(b => [{ at: b.l, low: true, set: (v: number) => { b.l = v; } }, { at: b.r, low: false, set: (v: number) => { b.r = v; } }]));
-  line(box.flatMap(b => [{ at: b.t, low: true, set: (v: number) => { b.t = v; } }, { at: b.b, low: false, set: (v: number) => { b.b = v; } }]));
+  line(box.flatMap(b => [{ at: b.l, low: true, from: b.t, to: b.b, set: (v: number) => { b.l = v; } }, { at: b.r, low: false, from: b.t, to: b.b, set: (v: number) => { b.r = v; } }]));
+  line(box.flatMap(b => [{ at: b.t, low: true, from: b.l, to: b.r, set: (v: number) => { b.t = v; } }, { at: b.b, low: false, from: b.l, to: b.r, set: (v: number) => { b.b = v; } }]));
   const left = Math.min(...box.map(b => b.l)), top = Math.min(...box.map(b => b.t));
   rooms.forEach((r, i) => { const b = box[i]!; r.rect = { x: b.l - left, y: b.t - top, w: b.r - b.l, h: b.b - b.t }; });
   const over: [string, string][] = [];

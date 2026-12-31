@@ -4,15 +4,18 @@ import { question, read, resize } from './read.ts';
 import { feetAndInches, parseLength } from '../../src/plan/scale.ts';
 import type { Point, Rect, RoomKind } from '../../src/plan/types.ts';
 import { looker, trouble } from '../claude.ts';
+import { snapped, upright } from '../picture.ts';
+import type { Box } from '../lines.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const BLANK: Draft = { name: 'My apartment', rooms: [{ id: 'room-0', name: 'Living room', kind: 'living', rect: { x: 0, y: 0, w: 180, h: 144 } }], marks: [{ id: 'door-0', kind: 'door', at: [40, 144], width: 36 }, { id: 'window-0', kind: 'window', at: [90, 0], width: 72 }] };
-const NAMES: Record<RoomKind, string> = { living: 'Living room', bedroom: 'Bedroom', kitchen: 'Kitchen', bath: 'Bathroom', hall: 'Hall', closet: 'Closet' }, LONG = 1568; // the most pixels Claude looks at along one side
+const NAMES: Record<RoomKind, string> = { living: 'Living room', bedroom: 'Bedroom', kitchen: 'Kitchen', bath: 'Bathroom', hall: 'Hall', closet: 'Closet' };
 export interface Picture { blob: Blob; w: number; h: number; /** Inches to a pixel. */ scale: number }
 type Part = 'all' | 'left' | 'right' | 'top' | 'bottom';
 
 export class PlanScreen {
   /** Someone is happy with the plan. */
+  took = 0; private past: string[] = []; private last = '';
   onDone: ((draft: Draft, picture: Picture | null) => void) | undefined; onDelete: (() => void) | undefined;
   private draft: Draft = BLANK; private picture: Picture | null = null; private url = ''; private known = true; private picked: { room?: string; mark?: string } = {}; private reading: AbortController | null = null; private box: Rect = { x: 0, y: 0, w: 1, h: 1 };
   private drag: { id: number; from: Point; part: Part; rooms: Draft['rooms']; marks: Mark[] } | null = null;
@@ -23,6 +26,7 @@ export class PlanScreen {
     $<HTMLInputElement>('plan-file').onchange = e => { const input = e.target as HTMLInputElement, f = input.files?.[0]; input.value = ''; if (f) void this.take(f); };
     $('plan-blank').onclick = () => { this.edit(structuredClone(BLANK), null); };
     $('plan-stop').onclick = () => { this.reading?.abort(); };
+    $('plan-undo').onclick = () => { const was = this.past.pop(); if (was) { this.last = was; this.draft = JSON.parse(was) as Draft; this.pick({}); } };
     $('plan-go').onclick = () => this.done();
     $('plan-delete').onclick = () => { const b = $('plan-delete'); if (b.dataset.sure) { this.close(); this.onDelete?.(); } else { b.dataset.sure = 'yes'; b.textContent = 'Tap again to delete'; } };
     for (const b of this.screen.querySelectorAll<HTMLButtonElement>('[data-add]')) b.onclick = () => this.add(b.dataset.add as MarkKind | 'room');
@@ -62,16 +66,13 @@ export class PlanScreen {
   private edit(draft: Draft, picture: Picture | null, known = true) {
     if (this.url) URL.revokeObjectURL(this.url);
     this.draft = draft; this.picture = picture; this.url = picture ? URL.createObjectURL(picture.blob) : ''; this.known = known; this.picked = {};
-    this.stage('edit'); this.tidy(); this.pick({});
+    this.past = []; this.last = ''; this.stage('edit'); this.tidy(); this.pick({});
   }
 
   private async take(file: File) {
-    let blob: Blob, w: number, h: number;
+    let blob: Blob, w: number, h: number, tidy: (box: Box) => Box;
     try {
-      const image = await createImageBitmap(file), by = Math.min(1, LONG / Math.max(image.width, image.height)), c = document.createElement('canvas');
-      w = c.width = Math.round(image.width * by); h = c.height = Math.round(image.height * by);
-      const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(image, 0, 0, w, h);
-      blob = await new Promise<Blob>((done, fail) => c.toBlob(b => b ? done(b) : fail(new Error()), 'image/jpeg', .9));
+      ({ blob, w, h, tidy } = await upright(file));
     } catch { this.stage('choose'); this.say.textContent = 'That file didn’t open as a picture. Try a screenshot of it.'; return; }
     const trace = (why: string) => { // draw over it instead
       const scale = 336 / Math.max(w, h), size = Math.min(w, h) * scale * .4;
@@ -82,14 +83,14 @@ export class PlanScreen {
     this.stage('reading'); const img = $<HTMLImageElement>('plan-preview'), url = URL.createObjectURL(blob); img.src = url;
     const call = this.reading = new AbortController();
     try {
-      const got = read(await look(question(w, h), blob, call.signal), w, h);
+      const began = performance.now(), got = read(snapped(await look(question(w, h), blob, call.signal), tidy), w, h); this.took = performance.now() - began;
       if (this.reading !== call || call.signal.aborted) return;
       if (got) this.edit(got.draft, { blob, w, h, scale: got.scale }, got.scaled); else trace('Claude didn’t find a floor plan in this picture. You can still trace it.');
     } catch (e) { if (this.open) { const t = trouble(e); if (t) trace(`${t.say} You can still trace it.`); else this.stage('choose'); } } finally { if (this.reading === call) this.reading = null; URL.revokeObjectURL(url); }
   }
 
   private pick(p: { room?: string; mark?: string }) { this.picked = p; this.render(); }
-  private rescale(by: number) { this.draft = resize(this.draft, by); if (this.picture) this.picture.scale *= by; this.known = true; this.tidy(); this.pick({}); }
+  private rescale(by: number) { this.draft = resize(this.draft, by); if (this.picture) this.picture.scale *= by; this.known = true; this.past = []; this.last = ''; this.tidy(); this.pick({}); }
   /** Keeps the walls where they were snapped to. */
   private tidy() { const { apartment, from } = settle(this.draft); this.draft.rooms.forEach((r, i) => { const q = apartment.rooms[i]!.rect; r.rect = { ...q, x: q.x + from[0], y: q.y + from[1] }; }); }
   /** A new size for one room pushes everything past its far wall along. */
@@ -182,6 +183,7 @@ export class PlanScreen {
     if (on) for (const [part, x, y] of [['left', 0, .5], ['right', 1, .5], ['top', .5, 0], ['bottom', .5, 1]] as const) { const cx = from[0] + on.rect.x + on.rect.w * x, cy = from[1] + on.rect.y + on.rect.h * y; out.push(make('circle', { cx, cy, r: 7 * u, class: 'dot', 'stroke-width': 2 * u }), make('circle', { cx, cy, r: 20 * u, class: 'hit', 'data-room': on.id, 'data-part': part })); }
     svg.replaceChildren(...out);
     if (!fields) return;
+    if (!this.drag) { const now = JSON.stringify(this.draft); if (now !== this.last) { if (this.last) this.past.push(this.last); this.last = now; } $<HTMLButtonElement>('plan-undo').disabled = !this.past.length; }
     const m = this.mark, r = this.room;
     $('edit-room').hidden = !r; $('edit-mark').hidden = !m; $('edit-none').hidden = Boolean(r || m); $('known').hidden = this.known; $('picture-row').hidden = !pic;
     if (r && on) { $<HTMLInputElement>('room-name').value = r.name; $<HTMLSelectElement>('room-kind').value = r.kind; $<HTMLInputElement>('room-w').value = feetAndInches(on.rect.w); $<HTMLInputElement>('room-h').value = feetAndInches(on.rect.h); }
