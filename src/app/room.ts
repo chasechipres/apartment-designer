@@ -47,12 +47,13 @@ export class Room {
     const light = firstLight(home, parts, base, base === was?.light ? was.layout : first, i => !swapped.has(i) ? base : was && same(i, was.layout) ? was.light : same(i, first) ? this.base[style] : null);
     this.view.shine((p, m) => light.get(key(p, m))!);
     const around = [...swapped].flatMap(i => [first[i], home.layout[i]].flatMap(p => p ? [footprint(p)] : [])).map(shape => { const x = shape.map(p => p[0]), y = shape.map(p => p[1]); return { l: Math.min(...x) - NEAR, r: Math.max(...x) + NEAR, t: Math.min(...y) - NEAR, b: Math.max(...y) + NEAR }; });
+    const lamp = [...swapped].some(i => [first[i], home.layout[i]].some(p => p?.piece.kind === 'lamp' || p?.piece.kind === 'nightstand')); // a lamp lights the whole room
     const lit = new Float32Array(parts.reduce((n, p) => n + p.geometry.getAttribute('position').count * 3, 0)), which: number[] = [];
     let v = 0;
     for (const p of parts) {
       const at = p.geometry.getAttribute('position'), mine = p.piece !== null && swapped.has(p.piece);
       lit.set(light.get(key(p.piece, p.material))!, v * 3);
-      for (let i = 0; i < at.count; i++, v++) if (wall || mine || (at.getY(i) < 60 && around.some(a => at.getX(i) > a.l && at.getX(i) < a.r && at.getZ(i) > a.t && at.getZ(i) < a.b))) which.push(v);
+      for (let i = 0; i < at.count; i++, v++) if (wall || lamp || mine || (at.getY(i) < 60 && around.some(a => at.getX(i) > a.l && at.getX(i) < a.r && at.getZ(i) > a.t && at.getZ(i) < a.b))) which.push(v);
     }
     const work = this.work = new Measure(), list = Uint32Array.from(which);
     void work.touch(home, style, paints(this.colors), lit, list).then(out => {

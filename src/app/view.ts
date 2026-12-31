@@ -1,10 +1,10 @@
 // Draws the room. While you move it keeps up with the screen. When you stop, it adds up many slightly different frames, for clean edges and soft shadows.
 import * as THREE from 'three/webgpu';
 import { float, mix, renderOutput, screenUV, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { AFTERNOON } from '../light/bake.ts';
+import { SUN_FROM } from '../light/bake.ts';
 import type { Part } from '../scene/apartment.ts';
 import { CEILING, blocks } from '../scene/shell.ts';
-import { STYLES, type StyleId } from '../scene/styles.ts';
+import { AFTERNOON, STYLES, type StyleId } from '../scene/styles.ts';
 import type { Apartment } from '../plan/types.ts';
 import { makeMaterials, type Coat, type Textures } from './materials.ts';
 
@@ -17,12 +17,12 @@ export class View {
   onFrame: (() => void) | undefined;
   private readonly seams = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); // about as bright as the walls, for the hairlines between grids
   private readonly apartment: Apartment;
-  private readonly renderer: THREE.WebGPURenderer; private readonly scene = new THREE.Scene(); private readonly sun = new THREE.DirectionalLight();
+  private readonly renderer: THREE.WebGPURenderer; private readonly scene = new THREE.Scene(); private readonly sun = new THREE.DirectionalLight(); private readonly sky = uniform(new THREE.Vector3(1, 1, 1));
   private readonly parts: { mesh: THREE.Mesh; piece: number | null }[] = [];
   private readonly materials: ReturnType<typeof makeMaterials>; private readonly probe: THREE.CubeCamera; private readonly pmrem: THREE.PMREMGenerator; private readonly room: THREE.CubeRenderTarget;
   private readonly fast: THREE.RenderTarget; private readonly fine: THREE.RenderTarget; private readonly sums: [THREE.RenderTarget, THREE.RenderTarget]; private readonly mask: THREE.RenderTarget;
   private readonly mix: { quad: THREE.QuadMesh; before: { value: THREE.Texture }; share: { value: number } }; private readonly show: { quad: THREE.QuadMesh; image: { value: THREE.Texture }; pixel: { value: THREE.Vector2 }; line: { value: number }; exposure: { value: number } };
-  private readonly center: THREE.Vector3; private readonly toSun = new THREE.Vector3(...AFTERNOON.from).normalize(); private readonly side: THREE.Vector3; private readonly over: THREE.Vector3;
+  private readonly center: THREE.Vector3; private readonly toSun = new THREE.Vector3(...SUN_FROM).normalize(); private readonly side: THREE.Vector3; private readonly over: THREE.Vector3;
   private width = 1; private height = 1; private ratio = 1; private lively = 1; private still = 0; private moved = 0; private stale = true; private picked: number | null = null; private times: number[] = []; private last = 0; private speed = 0;
 
   /** Starts the renderer: WebGPU where the browser has it, WebGL otherwise. */
@@ -50,13 +50,12 @@ export class View {
     // the view outside, all the way round
     this.center = new THREE.Vector3(apartment.width / 2, CEILING / 2, apartment.depth / 2);
     const outside = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide }), view = texture(textures.outside);
-    outside.colorNode = view.rgb.mul(1.25);
+    outside.colorNode = view.rgb.mul(1.25).mul(this.sky);
     const around = new THREE.Mesh(new THREE.CylinderGeometry(1100, 1100, 1700, 64, 1, true), outside);
     around.position.set(this.center.x, 330, this.center.z); this.scene.add(around);
 
     this.side = new THREE.Vector3(0, 1, 0).cross(this.toSun).normalize(); this.over = this.toSun.clone().cross(this.side);
-    const top = Math.max(...AFTERNOON.sun), [r, g, b] = AFTERNOON.sun;
-    this.sun.color.setRGB(r / top, g / top, b / top); this.sun.intensity = top; this.sun.castShadow = true;
+    this.sun.castShadow = true;
     this.sun.target.position.copy(this.center); this.scene.add(this.sun, this.sun.target);
     const cam = this.sun.shadow.camera, half = { x: 0, y: 0, z: 0 };
     for (const x of [0, apartment.width]) for (const y of [0, CEILING]) for (const z of [0, apartment.depth]) {
@@ -115,6 +114,9 @@ export class View {
   }
   style(id: StyleId, instead: Coat = {}) {
     this.materials.style(id, instead);
+    const { sun: [r, g, b], sky } = STYLES[id].light, top = Math.max(r, g, b, 1e-6);
+    this.sun.color.setRGB(r / top, g / top, b / top); this.sun.intensity = top;
+    this.sky.value.set(...sky.map((c, i) => (c / AFTERNOON.sky[i]!) ** 2.6) as [number, number, number]); // the picture outside is an afternoon. The power, by eye, keeps dusk dark while the exposure opens up
     const wall = instead.wall ?? STYLES[id].paint.wall, of = (c: string) => new THREE.Color(c), now = of(typeof wall === 'string' ? wall : wall[1]), usual = of('#ECE7DD'), seam = of('#3A352C');
     this.seams.color.setRGB(seam.r * now.r / usual.r, seam.g * now.g / usual.g, seam.b * now.b / usual.b); // that dark one was picked for this light wall
     this.stale = true; this.touch();

@@ -56,7 +56,7 @@ async function start() {
     room.show(settings.style, settings.colors, shown(settings), coats(settings));
     if (picked !== null && !room.home.layout[picked]) pick(null);
     label(); list.draw(); palette.draw(settings.style, settings.colors);
-    for (const b of styles.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.value === settings.style));
+    for (const b of styles.querySelectorAll('button')) { const on = b.value === settings.style; b.setAttribute('aria-pressed', String(on)); if (on) styles.scrollLeft = b.offsetLeft + b.offsetWidth / 2 - styles.clientWidth / 2; }
   };
   /** Shows a change and saves it, as one step to undo. */
   const change = () => { show(); keeper.save(); drawn(); }, drawn = () => { carry.draw(); made.draw(); };

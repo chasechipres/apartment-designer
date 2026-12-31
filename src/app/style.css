@@ -15,18 +15,18 @@ h1,h2{font:inherit;font-weight:600}
 h2:focus{outline:0}#list-open{display:grid;align-content:center;text-align:left;font-weight:600;padding:0 4px 0 0}#list-open span{color:var(--quiet);font-weight:400;font-size:13px;line-height:18px}
 #settings{left:16px;top:84px;width:280px;padding:16px}#settings>p{margin-top:8px;color:var(--quiet);font-size:13px}.done{width:100%;margin-top:12px;border:1px solid var(--line);font-weight:600}
 #size{color:var(--quiet);font-size:13px;line-height:18px}
-#bar{left:16px;bottom:16px;padding:6px;display:flex;gap:4px}#styles{display:flex;gap:4px}
+#bar{left:16px;bottom:16px;padding:6px;display:flex;gap:4px}#styles{display:flex;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;border-radius:8px}
 button{font:inherit;color:inherit;background:none;border:0;border-radius:8px;min-height:44px;cursor:pointer}
 button:focus-visible,a:focus-visible,input:focus-visible,#room:focus-visible{outline:2px solid var(--link);outline-offset:2px}#room:focus-visible{outline-offset:-3px}
 #ask-row:has([aria-expanded=true]){display:none}#ask-row{grid-column:1/-1;display:flex;gap:6px}#bar #undo-now{flex:none;width:46px;padding:0;justify-content:center;border:1px solid var(--line)}#bar{display:grid;grid-template-columns:auto auto}#bar #ask-open{flex:1;min-width:0;flex-direction:row;background:none;justify-content:space-between;padding:0 12px;border:1px solid var(--line);color:var(--quiet);font-size:16px}
-.asks #hint{bottom:140px}
 .quiet{color:var(--quiet);font-size:13px;line-height:18px}h3{font:inherit;font-weight:600;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
 .field{display:flex;gap:8px;margin-top:4px}.field input{flex:1;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:none;color:inherit;font:inherit;font-size:16px}.field button{padding:0 16px;font-weight:600;background:var(--go);color:var(--go-text)}
 .pair{display:flex;gap:8px;margin-top:12px}.pair button,#reset{flex:1;border:1px solid var(--line);font-weight:600}#reset{width:100%;margin-top:12px}button:disabled{opacity:.5;cursor:default}#carried{margin-top:8px;font-size:13px;line-height:18px}#carried:empty{display:none}
 /* A little of the room shows through. Text stays over 4.5 to 1 on both a white and a nearly black wall */
 #ask{padding-top:8px;background:color-mix(in srgb,var(--paper) 80%,transparent);--quiet:color-mix(in srgb,var(--ink) 85%,var(--paper));--line:color-mix(in srgb,var(--ink) 28%,transparent)}#ask header{display:flex;justify-content:space-between;align-items:center}#wish{background:color-mix(in srgb,var(--paper) 60%,transparent)!important}#wish::placeholder{color:var(--quiet);opacity:1}#fold{width:44px;margin-right:-12px;display:grid;place-items:center}
 #ask-now{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#ask-open svg{flex:none}#bar #ask-open.new{color:var(--ink);border-color:var(--go)}
-@media (min-width:641px){#ask{left:16px;right:auto;top:auto;bottom:80px;max-height:calc(100% - 172px)}}
+@media (min-width:641px){#ask{left:16px;right:auto;top:auto;bottom:80px;max-height:calc(100% - 172px)}#bar{max-width:calc(100% - 32px);grid-template-columns:minmax(0,1fr) auto}#bar button{white-space:nowrap}#styles button{flex:none}}
+@media (min-width:861px){#ask{bottom:128px;max-height:calc(100% - 220px)}#styles{display:grid;grid-template-columns:repeat(4,auto)}}
 #ask>.quiet{margin-top:12px}#talk{margin-top:12px;display:grid;gap:12px}.one{display:grid;gap:2px;justify-items:start}.one p{color:var(--ink)}.one strong{font-weight:600}.one p{white-space:pre-line;overflow-wrap:anywhere}.made{margin-top:4px}.made>div{display:flex;gap:16px}.made>div button{display:flex;align-items:center;gap:6px;padding:0 4px;margin-left:-4px;color:var(--link);font-weight:600}.more svg{transition:transform .15s}.more[aria-expanded=true] svg{transform:rotate(180deg)}.made ul{list-style:none;padding:0}.made li{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--line)}.made li button{flex:none;padding:0 4px;margin-right:-4px;color:var(--link);font-weight:600;font-size:14px}.made li span{min-width:0;overflow-wrap:anywhere}#list .made{margin-top:8px}.ideas{display:flex;flex-wrap:wrap;gap:8px}.ideas button{border:1px solid var(--line);padding:0 12px;font-size:14px}
 #bar button{display:flex;align-items:center;gap:10px;padding:0 14px 0 10px}
 #bar button:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}
@@ -43,13 +43,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,#room:focus-visible{out
 #close{width:44px;flex:none;margin-right:-12px;display:grid;place-items:center}
 .try a{color:var(--link);font-weight:600}
 #hint{left:50%;bottom:92px;transform:translateX(-50%);padding:10px 16px;white-space:nowrap;pointer-events:none}
+.asks #hint{bottom:140px}
+@media (min-width:861px){#hint{bottom:140px}.asks #hint{bottom:188px}}
 @media(hover:none){#hint span{display:none}}
 #wait{position:absolute;inset:0;display:grid;place-items:center;color:#23241F;padding:24px;text-align:center;pointer-events:none}.open #wait{display:none}
 #trouble:empty{display:none}.failed #opening{display:none}.failed .panel{display:none!important}
 @media (min-width:641px) and (max-width:1020px){.sheet,#piece{max-height:calc(100% - 104px)}.asks .sheet,.asks #piece{max-height:calc(100% - 152px)}}
 @media (max-width:640px){
   #title{left:12px;top:12px}
-  #bar{left:12px;right:12px;bottom:12px}#bar{grid-template-columns:1fr auto}#styles,#bar button{min-width:0}#styles button{flex:auto}
+  #bar{left:12px;right:12px;bottom:12px}#bar{grid-template-columns:1fr auto}#bar button{min-width:0}#bar #styles button{flex:none;min-width:84px}
   #bar button{flex:1;flex-direction:column;justify-content:center;gap:6px;padding:8px 4px;font-size:14px;line-height:18px}.swatches i{height:14px}
   #settings{left:12px;top:80px}
   .sheet{left:0;right:0;width:auto;top:auto;bottom:var(--keys,0);max-height:56%;border-radius:16px 16px 0 0}

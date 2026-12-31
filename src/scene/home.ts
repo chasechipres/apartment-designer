@@ -4,7 +4,7 @@ import type { Apartment, Placed } from '../plan/types.ts';
 import { build, type Part, type Picture } from './apartment.ts';
 import type { StyleId } from './styles.ts';
 
-export const STYLE_ORDER: StyleId[] = ['japandi', 'midcentury', 'scandinavian'];
+export const STYLE_ORDER: StyleId[] = ['japandi', 'midcentury', 'scandinavian', 'coastal', 'mediterranean', 'boho', 'industrial', 'moody'];
 export interface Home { apartment: Apartment; layout: (Placed | null)[]; pictures: Picture[]; curtains: number[] }
 interface Furnished extends Home { layout: Placed[] }
 /** The room the app opens on. Its light is measured ahead of time. */

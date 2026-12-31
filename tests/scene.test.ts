@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { cornersOf, unpack } from '../src/light/bake.ts';
+import { Bake, cornersOf, tables, unpack } from '../src/light/bake.ts';
 import { Floor } from '../src/plan/path.ts';
 import { SHOWN, STYLE_ORDER, partsOf } from '../src/scene/home.ts';
 
@@ -32,4 +32,18 @@ test('walking goes round the furniture, and all over the room', () => {
     let from = [172, 152] as readonly [number, number];
     for (const p of way) { for (let i = 1; i <= 20; i++) assert.ok(floor.canStand(from[0] + (p[0] - from[0]) * i / 20, from[1] + (p[1] - from[1]) * i / 20)); from = p; }
   }
+});
+test('in the evening style, the lamp lights the floor beside it', () => {
+  const lamp = layout.findIndex(p => p.piece.kind === 'lamp'), { x, y } = layout[lamp]!;
+  const floor = (without: boolean) => {
+    const all = partsOf({ ...SHOWN, layout: layout.map((p, i) => i === lamp && without ? null : p) }), t = tables(cornersOf(all), 1), bake = new Bake(apartment, all, ['moody'], t), light = new Float32Array(t.window);
+    let start = 0;
+    for (const p of all) {
+      const at = p.geometry.getAttribute('position');
+      if (p.piece === null && p.material === 'floor') { const which = Array.from({ length: at.count }, (_, i) => i).filter(i => Math.hypot(at.getX(i) - x, at.getZ(i) - y) < 30); for (const i of which) bake.direct(start + i, start + i + 1, 3); return which.reduce((sum, i) => sum + light[(start + i) * 3 + 1]!, 0) / which.length; }
+      start += at.count;
+    }
+    return 0;
+  };
+  assert.ok(floor(false) > floor(true) * 1.5);
 });

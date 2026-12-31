@@ -1,10 +1,9 @@
 // What every surface looks like. The soft light is in the corners already, so a pixel only adds the sun and one reflection of the room.
 import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, float, isolate, luminance, max, min, mix, normalMap, normalWorld, pmremTexture, positionWorld, reflect, roughness, step, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
-import { LANTERN } from '../light/bake.ts';
-import { STYLES, type MaterialName, type StyleId } from '../scene/styles.ts';
+import { STYLES, type ArtName, type MaterialName, type StyleId } from '../scene/styles.ts';
 
-export type TextureName = 'wood' | 'floor' | 'linen' | 'pile' | 'plaster' | 'ink' | 'shapes' | 'sky' | 'outside';
+export type TextureName = 'wood' | 'floor' | 'linen' | 'pile' | 'plaster' | 'outside' | ArtName;
 export type Textures = Record<TextureName, THREE.Texture>;
 interface Look { rough: number; metal?: number; of?: TextureName; bump?: number; swing?: number; double?: boolean }
 /** `swing` is how much the weave lightens and darkens the color. Picked by eye against the still pictures. */
@@ -36,7 +35,7 @@ class RoomReflection extends THREE.LightingNode {
 export type Coat = Partial<Record<MaterialName, string | [light: string, dark: string]>>;
 export function makeMaterials(textures: Textures, room: THREE.Texture, at: THREE.Vector3, low: THREE.Vector3, high: THREE.Vector3) {
   const reflection = new RoomReflection(room, at, low, high), paints = new Map<MaterialName, { light: { value: THREE.Color }; dark: { value: THREE.Color } }>(), made = new Map<MaterialName, THREE.MeshStandardNodeMaterial>();
-  const art = texture(textures.ink, uv());
+  const art = texture(textures.ink, uv()), lamp = uniform(new THREE.Vector3());
   const make = (name: MaterialName) => {
     const look = LOOKS[name], m = new THREE.MeshStandardNodeMaterial({ roughness: look.rough, metalness: look.metal ?? 0, side: look.double ? THREE.DoubleSide : THREE.FrontSide }), light = uniform(new THREE.Color()), dark = uniform(new THREE.Color());
     m.name = name; m.shadowSide = THREE.DoubleSide;
@@ -48,7 +47,7 @@ export function makeMaterials(textures: Textures, room: THREE.Texture, at: THREE
       if (!look.swing) m.roughnessNode = float(look.rough + .1).sub(t.r.mul(.12));
       m.normalNode = normalMap(vec3(t.g, t.b, 1), vec2(look.bump ?? 1));
     } else m.colorNode = name === 'art' ? art.rgb : light;
-    if (name === 'lantern') m.emissiveNode = vec3(...LANTERN);
+    if (name === 'lantern') m.emissiveNode = lamp as never;
     return { m, light, dark };
   };
   for (const name of Object.keys(LOOKS) as MaterialName[]) { const { m, light, dark } = make(name); paints.set(name, { light, dark }); made.set(name, m); }
@@ -67,7 +66,7 @@ export function makeMaterials(textures: Textures, room: THREE.Texture, at: THREE
     style(id: StyleId, instead: Coat = {}) {
       const s = STYLES[id];
       for (const [name, p] of paints) { const c = instead[name] ?? s.paint[name]; p.light.value.set(typeof c === 'string' ? c : c[0]); p.dark.value.set(typeof c === 'string' ? c : c[1]); }
-      art.value = textures[s.art as TextureName];
+      art.value = textures[s.art]; lamp.value.set(...s.light.lamp);
     },
   };
 }

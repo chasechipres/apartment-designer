@@ -5,13 +5,10 @@ import { MeshBVH } from 'three-mesh-bvh';
 import type { Apartment, Rect } from '../plan/types.ts';
 import type { Part } from '../scene/apartment.ts';
 import { HEAD, SILL, blocks, outdoors } from '../scene/shell.ts';
-import { STYLES, albedo, type MaterialName, type Style, type StyleId } from '../scene/styles.ts';
+import { STYLES, albedo, type Daylight, type MaterialName, type Style, type StyleId } from '../scene/styles.ts';
 
-export interface Daylight { from: [number, number, number]; sun: [number, number, number]; sky: [number, number, number]; ground: [number, number, number] }
-/** Late afternoon. `from` points at the sun. Amounts are relative: the app sets the exposure. */
-export const AFTERNOON: Daylight = { from: [-1, .46, .5], sun: [11.5, 9.9, 7.9], sky: [.86, .99, 1.16], ground: [.34, .37, .25] };
-/** How bright the lamps' paper glows, also relative. */
-export const LANTERN: [number, number, number] = [1.5, 1.05, .6];
+/** Points at the sun, in every style. */
+export const SUN_FROM = [-1, .46, .5] as const;
 
 /** Share of light that goes through thin things. */
 const THIN: Partial<Record<MaterialName, number>> = { curtain: .38, leaf: .3 };
@@ -21,7 +18,7 @@ const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 export interface Tables { sun: ArrayBufferLike; window: ArrayBufferLike; now: ArrayBufferLike; next: ArrayBufferLike; bad: ArrayBufferLike }
 export function tables(corners: number, styles: number, share = false): Tables {
   const make = (n: number) => share ? new SharedArrayBuffer(n) : new ArrayBuffer(n);
-  return { sun: make(corners * 4), window: make(corners * 12), now: make(corners * 12 * styles), next: make(corners * 12 * styles), bad: make(corners) };
+  return { sun: make(corners * 4), window: make(corners * 12 * styles), now: make(corners * 12 * styles), next: make(corners * 12 * styles), bad: make(corners) };
 }
 /** Walls, floors and ceilings are fine grids, so their light can be evened out. */
 export const grids = (parts: Part[]) => Uint8Array.from(parts.flatMap(p => new Array<number>(p.geometry.getAttribute('position').count).fill(p.piece === null && ['wall', 'floor', 'ceiling'].includes(p.material) ? 1 : 0)));
@@ -29,14 +26,14 @@ export const cornersOf = (parts: Part[]) => parts.reduce((n, p) => n + p.geometr
 
 export class Bake {
   readonly corners: number;
-  private readonly styles: StyleId[]; private readonly day: Daylight; private readonly windows: (Rect & { out: -1 | 1 })[];
+  private readonly styles: StyleId[]; private readonly day: Daylight[]; private readonly windows: (Rect & { out: -1 | 1 })[];
   private position: Float32Array; private readonly normal: Float32Array; private index: Uint32Array;
-  private readonly kind: Uint8Array; private readonly thin: number[]; private readonly glows: boolean[]; private readonly color: Float32Array[]; // by material
+  private readonly kind: Uint8Array; private readonly thin: number[]; private readonly lamps: { at: THREE.Vector3; r: number }[]; private readonly color: Float32Array[]; // by material
   private readonly bvh: MeshBVH; private readonly ray = new THREE.Ray(); private readonly toSun: THREE.Vector3;
   private readonly sun: Float32Array; private readonly window: Float32Array; private readonly now: Float32Array; private readonly next: Float32Array; private readonly bad: Uint8Array;
 
-  constructor(a: Apartment, parts: Part[], styles: StyleId[], day: Daylight, t: Tables, instead: Partial<Style['paint']> = {}) {
-    this.styles = styles; this.day = day; this.windows = a.windows.map(w => ({ ...w, out: outdoors(a, w) })); this.toSun = new THREE.Vector3(...day.from).normalize();
+  constructor(a: Apartment, parts: Part[], styles: StyleId[], t: Tables, instead: Partial<Style['paint']> = {}) {
+    this.styles = styles; this.day = styles.map(s => STYLES[s].light); this.windows = a.windows.map(w => ({ ...w, out: outdoors(a, w) })); this.toSun = new THREE.Vector3(...SUN_FROM).normalize();
     const n = this.corners = cornersOf(parts), names = [...new Set(parts.map(p => p.material))];
     this.position = new Float32Array(n * 3); this.normal = new Float32Array(n * 3); this.kind = new Uint8Array(n);
     this.index = new Uint32Array(parts.reduce((s, p) => s + p.geometry.index!.count, 0));
@@ -47,7 +44,7 @@ export class Bake {
       for (let k = 0; k < index.length; k++) this.index[i++] = index[k]! + v;
       v += count;
     }
-    this.thin = names.map(m => THIN[m] ?? 0); this.glows = names.map(m => m === 'lantern');
+    this.thin = names.map(m => THIN[m] ?? 0); this.lamps = parts.filter(p => p.material === 'lantern').map(p => { p.geometry.computeBoundingSphere(); const { center, radius } = p.geometry.boundingSphere!; return { at: center, r: radius }; });
     this.color = styles.map(s => new Float32Array(names.flatMap(m => albedo(STYLES[s], m, instead))));
     // the walls' outsides only stop light, so they come after everything that is kept
     const wall = mergeGeometries(blocks(a))!, w = wall.getAttribute('position').array, extra = wall.index!.array, all = new Float32Array(this.position.length + w.length), index = new Uint32Array(this.index.length + extra.length);
@@ -63,13 +60,14 @@ export class Bake {
     this.ray.origin.set(p[k]! + n[k]! * lift, p[k + 1]! + n[k + 1]! * lift, p[k + 2]! + n[k + 2]! * lift);
   }
 
-  /** Straight from the sun and from the sky in the windows, for corners `a` up to `b`. */
+  /** Straight from the sun, the lamps and the sky in the windows, for corners `a` up to `b`. */
   direct(a: number, b: number, across = 6) {
-    const { ray, normal, toSun, day } = this, d = ray.direction;
+    const { ray, normal, toSun, day, corners } = this, d = ray.direction, sum = new Float64Array(day.length * 3), away = new THREE.Vector3(), side = new THREE.Vector3(), over = new THREE.Vector3();
     for (let v = a; v < b; v++) {
       const nx = normal[v * 3]!, ny = normal[v * 3 + 1]!, nz = normal[v * 3 + 2]!, thin = this.thin[this.kind[v]!]!;
       const lit = nx * toSun.x + ny * toSun.y + nz * toSun.z, share = lit > 0 ? 1 - thin : thin;
-      let sun = 0, r = 0, g = 0, bl = 0;
+      let sun = 0;
+      sum.fill(0);
       if (share > 0) { this.from(v, Math.sign(lit)); d.copy(toSun); if (!this.blocked(Infinity)) sun = Math.abs(lit) * share; }
       this.sun[v] = sun;
       for (const w of this.windows) {
@@ -86,10 +84,25 @@ export class Bake {
           this.from(v, Math.sign(face)); d.set(dx, dy, dz);
           if (this.blocked(far)) continue;
           const e = Math.abs(face) * part * out * area / Math.max(far * far, 36), sky = Math.min(1, Math.max(0, (dy + .12) / .3)), high = .85 + .15 * Math.min(1, Math.max(0, dy * 2));
-          r += e * (day.ground[0] + (day.sky[0] * high - day.ground[0]) * sky); g += e * (day.ground[1] + (day.sky[1] - day.ground[1]) * sky); bl += e * (day.ground[2] + (day.sky[2] - day.ground[2]) * sky);
+          for (let i = 0; i < day.length; i++) { const { sky: s, ground: g } = day[i]!; sum[i * 3]! += e * (g[0] + (s[0] * high - g[0]) * sky); sum[i * 3 + 1]! += e * (g[1] + (s[1] - g[1]) * sky); sum[i * 3 + 2]! += e * (g[2] + (s[2] - g[2]) * sky); }
         }
       }
-      this.window[v * 3] = r; this.window[v * 3 + 1] = g; this.window[v * 3 + 2] = bl;
+      if (across) for (const { at, r } of this.lamps) {
+        away.set(at.x - this.position[v * 3]!, at.y - this.position[v * 3 + 1]!, at.z - this.position[v * 3 + 2]!);
+        const far = away.length();
+        if (far < r * 1.1) continue; // on the paper itself
+        side.set(-away.z, 0, away.x); if (side.lengthSq() < 1e-6) side.set(1, 0, 0); side.normalize(); over.crossVectors(away, side).normalize();
+        for (let s = 0, n = across * across; s < n; s++) {
+          const out = r * Math.sqrt((s + .5) / n), turn = s * GOLDEN + v; // spread over the lamp's round face
+          d.copy(away).addScaledVector(side, out * Math.cos(turn)).addScaledVector(over, out * Math.sin(turn));
+          const reach = d.length() - Math.sqrt(r * r - out * out) - .5, face = d.normalize().dot(ray.origin.set(nx, ny, nz)), part = face > 0 ? 1 - thin : thin;
+          if (part <= 0) continue;
+          this.from(v, Math.sign(face));
+          if (this.blocked(reach)) continue;
+          for (let i = 0; i < day.length; i++) for (let c = 0; c < 3; c++) sum[i * 3 + c]! += day[i]!.lamp[c]! * Math.PI * r * r / (far * far) * Math.abs(face) * part / n;
+        }
+      }
+      for (let i = 0; i < day.length; i++) for (let c = 0; c < 3; c++) this.window[(i * corners + v) * 3 + c] = sum[i * 3 + c]!;
     }
   }
 
@@ -114,12 +127,11 @@ export class Bake {
         const ax = Math.abs(face.x), ay = Math.abs(face.y), az = Math.abs(face.z), p0 = ax > ay && ax > az ? 1 : 0, p1 = ax > ay && ax > az ? 2 : ay > az ? 2 : 1;
         const h0 = hit.point.getComponent(p0), h1 = hit.point.getComponent(p1), a0 = position[A * 3 + p0]!, a1 = position[A * 3 + p1]!, e0 = position[B * 3 + p0]! - a0, e1 = position[B * 3 + p1]! - a1, g0 = position[C * 3 + p0]! - a0, g1 = position[C * 3 + p1]! - a1;
         const det = e0 * g1 - e1 * g0 || 1e-9, wb = ((h0 - a0) * g1 - (h1 - a1) * g0) / det, wc = (e0 * (h1 - a1) - e1 * (h0 - a0)) / det, wa = 1 - wb - wc;
-        const sun = this.sun[A]! * wa + this.sun[B]! * wb + this.sun[C]! * wc, glow = this.glows[m];
+        const sun = this.sun[A]! * wa + this.sun[B]! * wb + this.sun[C]! * wc;
         for (let c = 0; c < 3; c++) {
-          const first = sun * this.day.sun[c]! + this.window[A * 3 + c]! * wa + this.window[B * 3 + c]! * wb + this.window[C * 3 + c]! * wc;
           for (let s = 0; s < styles; s++) {
-            const o = s * corners * 3 + c, more = this.now[o + A * 3]! * wa + this.now[o + B * 3]! * wb + this.now[o + C * 3]! * wc;
-            sum[s * 3 + c]! += (first + more) * this.color[s]![m * 3 + c]! + (glow ? LANTERN[c]! * Math.PI : 0);
+            const day = this.day[s]!, o = s * corners * 3 + c, first = sun * day.sun[c]! + this.window[o + A * 3]! * wa + this.window[o + B * 3]! * wb + this.window[o + C * 3]! * wc, more = this.now[o + A * 3]! * wa + this.now[o + B * 3]! * wb + this.now[o + C * 3]! * wc;
+            sum[s * 3 + c]! += (first + more) * this.color[s]![m * 3 + c]!;
           }
         }
       }
@@ -130,7 +142,7 @@ export class Bake {
 
   /** Corners stuck inside something take the light of the corners beside them. Then the new bounce becomes the current one. */
   settle(rounds = 6) {
-    const { index, bad, corners } = this, lists = [this.window, ...this.styles.map((_, s) => this.next.subarray(s * corners * 3, (s + 1) * corners * 3))], open = Uint8Array.from(bad);
+    const { index, bad, corners } = this, lists = [this.window, this.next].flatMap(all => this.styles.map((_, s) => all.subarray(s * corners * 3, (s + 1) * corners * 3))), open = Uint8Array.from(bad);
     for (let round = 0; round < rounds; round++) {
       const sums = new Map<number, number[]>();
       for (let f = 0; f < index.length; f += 3) for (let e = 0; e < 3; e++) {
@@ -178,7 +190,7 @@ export class Bake {
       this.settle();
     }
     const out = new Float32Array(which.length * 3);
-    which.forEach((v, i) => { const through = this.thin[this.kind[v]!]! ? this.sun[v]! * .5 : 0; for (let c = 0; c < 3; c++) out[i * 3 + c] = this.window[v * 3 + c]! + this.now[v * 3 + c]! + through * this.day.sun[c]!; });
+    which.forEach((v, i) => { const through = this.thin[this.kind[v]!]! ? this.sun[v]! * .5 : 0; for (let c = 0; c < 3; c++) out[i * 3 + c] = this.window[v * 3 + c]! + this.now[v * 3 + c]! + through * this.day[0]!.sun[c]!; });
     return out;
   }
 
@@ -187,7 +199,7 @@ export class Bake {
     const { index, corners, position: p, normal: n } = this, one = new Int32Array(corners), seen = new Map<string, number>(), pairs: number[] = [];
     for (let v = 0; v < corners; v++) if (flat[v]) { const k = [0, 1, 2].map(c => `${Math.round(p[v * 3 + c]! * 20)},${Math.round(n[v * 3 + c]!)}`).join(); one[v] = seen.get(k) ?? v; if (one[v] === v) seen.set(k, v); }
     for (let f = 0; f < index.length; f += 3) for (let e = 0; e < 3; e++) { const x = index[f + e]!; if (x < corners && flat[x]) pairs.push(one[x]!, one[index[f + (e + 1) % 3]!]!); }
-    for (const list of [this.window, ...this.styles.map((_, s) => this.now.subarray(s * corners * 3, (s + 1) * corners * 3))]) {
+    for (const list of [this.window, this.now].flatMap(all => this.styles.map((_, s) => all.subarray(s * corners * 3, (s + 1) * corners * 3)))) {
       for (let round = 0; round < rounds; round++) {
         const sum = new Float32Array(corners * 3), count = new Uint8Array(corners);
         for (let i = 0; i < pairs.length; i += 2) { const x = pairs[i]!, y = pairs[i + 1]!; count[x]!++; for (let c = 0; c < 3; c++) sum[x * 3 + c]! += list[y * 3 + c]!; }
@@ -201,7 +213,7 @@ export class Bake {
   pack(style: number): Uint8Array {
     const out = new Uint8Array(this.corners * 4);
     for (let v = 0; v < this.corners; v++) {
-      const through = this.thin[this.kind[v]!]! ? this.sun[v]! : 0, c = [0, 1, 2].map(k => Math.max(0, this.window[v * 3 + k]! + this.now[(style * this.corners + v) * 3 + k]! + through * this.day.sun[k]! * .5));
+      const through = this.thin[this.kind[v]!]! ? this.sun[v]! : 0, c = [0, 1, 2].map(k => Math.max(0, this.window[(style * this.corners + v) * 3 + k]! + this.now[(style * this.corners + v) * 3 + k]! + through * this.day[style]!.sun[k]! * .5));
       const top = Math.max(c[0]!, c[1]!, c[2]!, 1e-6), e = Math.ceil(Math.log2(top) + 1e-9), scale = 255 / 2 ** e;
       out.set([Math.round(c[0]! * scale), Math.round(c[1]! * scale), Math.round(c[2]! * scale), e + 128], v * 4);
     }
