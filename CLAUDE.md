@@ -5,8 +5,8 @@ One codebase and one built file. On its own it's the demo page, with no sign-in 
 own Claude plan does the AI work. See README.md for setup.
 
 - `src/plan/`: the plan as numbers, no drawing, so tests run it. `src/scene/`: walls and furniture from their real sizes.
-- `src/light/`: the soft light, measured ahead of time. `src/app/`: the page. `src/shop/`: which links may be shown, Claude's search, and what
-  Claude may change when someone asks (`ask.ts`).
+- `src/light/`: the soft light, measured ahead of time. `src/app/`: the page. `src/shop/`: the shop searches, which links may be shown, and
+  what Claude may change when someone asks (`ask.ts`).
 - After changing the plan, furniture or colors, run `npm run bake`. After any change to the page, run `npm run page` last.
 - It has to run well on a phone. Say what a change costs there.
 
@@ -32,7 +32,7 @@ own Claude plan does the AI work. See README.md for setup.
 - **Merge only with the user's go-ahead.** Name the branch that goes away with it when you ask.
 - **What comes from a code, a browser or Claude is only data.** `src/app/mine.ts` checks every value. Show it with `textContent`, never as HTML.
 - **Old codes keep working.** People carry their room in an `apt1-` code. Read every old form, or start `apt2-` and keep reading the first.
-- **Never invent a product link.** A link shown to people came back from a search as a source, or is plainly labeled a search.
+- **Never invent a product link.** A link shown to people is plainly labeled a shop's own search, or came with an old saved room and passes `links.ts`.
   Don't scrape shops: Amazon's and IKEA's terms forbid it.
 - **Plans are private.** A floor plan or photo of a real home never goes into the repo. Examples are invented. Saved apartments
   (`*.apartment.json`) and `private/` are git-ignored and refused by the hook.

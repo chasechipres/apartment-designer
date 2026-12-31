@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deflateRawSync } from 'node:zlib';
 import { arrange, coats, drawn, fresh, misfits, names, pack, read, shown, unpack, write, type Mine } from '../src/app/mine.ts';
+import { split } from '../src/app/changes.ts';
 import { check } from '../src/plan/checks.ts';
 import { footprint, footprints, overlap } from '../src/plan/geometry.ts';
 import { reachable, walker } from '../src/shop/fit.ts';
@@ -54,6 +55,11 @@ test('a product someone picked keeps its size, and moves with its piece', () => 
   assert.equal(shown(m)[i]!.piece.w, 80); assert.throws(() => arrange(m, [{ id: 'sofa', width: 90 }]), /real product/);
   arrange(m, [{ id: 'sofa', y: at(m, 'sofa')!.y + 6 }]); assert.equal(shown(m)[i]!.piece.w, 80); assert.equal(drawn(m)[i]!.piece.w, 88);
   arrange(m, [{ id: 'sofa', remove: true }]); assert.equal(m.picks.size, 0);
+});
+test('a typed price and size travels in a code, and the piece can still change color', async () => {
+  const m = fresh(), i = m.ids.indexOf('sofa'); m.picks.set(i, { ...found, url: null, shop: '', name: '', shape: null, color: null, hex: null, material: null });
+  assert.throws(() => arrange(m, [{ id: 'sofa', width: 90 }]), /real product/); arrange(m, [{ id: 'sofa', color: 'dusty pink #d9a5a0' }]); assert.deepEqual(coats(m).get(i), { fabric: '#D9A5A0' }); assert.equal(shown(m)[i]!.piece.w, 80);
+  const { mine, dropped } = await unpack(await pack(m)); assert.equal(dropped, 0); assert.deepEqual(shown(mine), shown(m)); assert.equal(split(fresh(), m).some(c => c.name === 'Sofa for $499'), true);
 });
 test('a code brings back the same room, also with spaces in it or inside a link', async () => {
   const m = fresh(); m.style = 'midcentury'; m.colors = { wall: 'dark green #2F4A3A', wood: 'walnut' }; m.budget = 3000; m.picks.set(m.ids.indexOf('sofa'), found);

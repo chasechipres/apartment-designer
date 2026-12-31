@@ -1,6 +1,6 @@
 // Draws the room. While you move it keeps up with the screen. When you stop, it adds up many slightly different frames, for clean edges and soft shadows.
 import * as THREE from 'three/webgpu';
-import { float, mix, renderOutput, screenUV, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { float, mix, renderOutput, screenUV, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { AFTERNOON } from '../light/bake.ts';
 import type { Part } from '../scene/apartment.ts';
 import { CEILING, blocks } from '../scene/shell.ts';
@@ -191,37 +191,6 @@ export class View {
     if (n === 0) this.drawMask();
     if (n >= 5) { this.show.image.value = this.sums[0].texture; this.draw(this.paper, this.show.quad); }
     this.onFrame?.();
-  }
-  private readonly tile = new THREE.RenderTarget(384, 288, { type: THREE.HalfFloatType, samples: 4 }); private readonly print = new THREE.RenderTarget(384, 288, { depthBuffer: false }); // a row is a multiple of 256 bytes, as WebGPU wants
-  /** A small picture of one piece on its own, drawn from its size and color. */
-  async sketch(parts: Part[], coat: Coat): Promise<string> {
-    const scene = new THREE.Scene(), box = new THREE.Box3(), paint = this.materials.coat(coat), { width, height } = this.tile, lamp = new THREE.Vector3(.5, .8, .65).normalize(), n = new THREE.Vector3();
-    for (const p of parts) {
-      const normal = p.geometry.getAttribute('normal'), light = new Float32Array(normal.count * 3);
-      for (let v = 0; v < normal.count; v++) { n.fromBufferAttribute(normal, v); const l = .27 + .17 * n.y + .62 * Math.max(0, n.dot(lamp)); light.set([l * 1.08, l, l * .86], v * 3); }
-      p.geometry.setAttribute('light', new THREE.BufferAttribute(light, 3)); p.geometry.computeBoundingBox(); box.union(p.geometry.boundingBox!);
-      scene.add(new THREE.Mesh(p.geometry, paint(p.material)));
-    }
-    scene.background = new THREE.Color(.27, .235, .185);
-    const middle = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()), flat = size.y < 2, camera = new THREE.PerspectiveCamera(26, width / height, 5, 2000);
-    const ground = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), shade = new THREE.Mesh(new THREE.PlaneGeometry(size.x * 1.35, size.z * 1.5).rotateX(-Math.PI / 2), ground); // it stands on something
-    ground.colorNode = vec3(0); ground.opacityNode = smoothstep(.5, .12, uv().sub(.5).length()).mul(flat ? 0 : .38); shade.position.set(middle.x, box.min.y - .1, middle.z); scene.add(shade);
-    // as near as it can be with all of it in the picture
-    const back = new THREE.Vector3(...(flat ? [.25, 1, .75] : [.55, .42, 1]) as [number, number, number]).normalize(), right = new THREE.Vector3(0, 1, 0).cross(back).normalize(), up = back.clone().cross(right), tall = Math.tan(13 * Math.PI / 180) * .84;
-    let away = 0;
-    for (let i = 0; i < 8; i++) { n.set(i & 1 ? .5 : -.5, i & 2 ? .5 : -.5, i & 4 ? .5 : -.5).multiply(size); away = Math.max(away, n.dot(back) + Math.max(Math.abs(n.dot(up)) / tall, Math.abs(n.dot(right)) / tall / camera.aspect)); }
-    camera.position.copy(middle).addScaledVector(back, away); camera.lookAt(middle); camera.updateMatrixWorld();
-    const { image, line, exposure } = this.show, was = [image.value, line.value, exposure.value] as const;
-    this.renderer.setRenderTarget(this.tile); this.renderer.render(scene, camera);
-    image.value = this.tile.texture; line.value = 0; exposure.value = 2.6;
-    this.draw(this.print, this.show.quad);
-    [image.value, line.value, exposure.value] = was; this.renderer.setRenderTarget(null);
-    const data = await this.renderer.readRenderTargetPixelsAsync(this.print, 0, 0, width, height) as Uint8Array, canvas = document.createElement('canvas'), upside = this.quality.kind === 'WebGL', out = new Uint8ClampedArray(width * height * 4);
-    for (let y = 0; y < height; y++) out.set(data.subarray(y * width * 4, (y + 1) * width * 4), (upside ? height - 1 - y : y) * width * 4); // WebGL starts at the bottom
-    for (const p of parts) p.geometry.dispose();
-    shade.geometry.dispose(); ground.dispose();
-    canvas.width = width; canvas.height = height; canvas.getContext('2d')!.putImageData(new ImageData(out, width, height), 0, 0);
-    return canvas.toDataURL('image/jpeg', .86);
   }
   private rested = true;
   private paper: THREE.RenderTarget | null = null;

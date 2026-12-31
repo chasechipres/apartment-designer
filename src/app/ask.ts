@@ -44,7 +44,7 @@ export class Ask {
     try {
       const { text: all } = await page.ask(turns(describe(page.settings, at, to, this.context), this.talk, wish), { signal: call.signal, tools: tools(page.settings, () => { did++; page.show(); said.textContent = 'Changing the room'; }, this.context), onText: ({ text: t }) => { said.textContent = t; } });
       answer = all.trim();
-    } catch (e) { const t = trouble(e, true); answer = [t?.say ?? 'Stopped.', did ? 'What it changed before that is still there.' : ''].filter(Boolean).join(' '); over = Boolean(t?.over); }
+    } catch (e) { const t = trouble(e); answer = [t?.say ?? 'Stopped.', did ? 'What it changed before that is still there.' : ''].filter(Boolean).join(' '); over = Boolean(t?.over); }
     if (this.context.last === before && about != null) this.context.last = [about]; // they tapped it and only asked about it
     this.context.tapped = null;
     this.running = null; this.send.textContent = 'Send'; said.textContent = answer; this.news = answer; this.draw();
