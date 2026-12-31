@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Floor plan test</title>
+<style>body{margin:0;font:16px/1.4 system-ui;color:#222;background:#f6f4f0}#plan{position:fixed;inset:0;display:flex;flex-direction:column;background:#f6f4f0;overflow:auto}#plan[hidden],[hidden]{display:none!important}
+[data-stage=choose] .edit,[data-stage=choose] .reading,[data-stage=edit] .choose,[data-stage=edit] .reading,[data-stage=reading] .edit,[data-stage=reading] .choose{display:none}
+#drawing{flex:1;min-height:52vh;width:100%;touch-action:none;background:#fff}.panel{padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}.panel form,.panel>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select,input:not([type=checkbox]){font:inherit;min-height:44px;padding:0 12px;border:1px solid #bbb;border-radius:10px;background:#fff}input.size{width:84px}#plan-go{background:#2f4a3a;color:#fff}
+.room{fill:#e9dfcf;stroke:#444}.room.see{fill-opacity:.35}.room.on{stroke:#2f6bd8;fill:#bcd2f7;fill-opacity:.5}.room.clash{fill:#f2b1a6}.gap{fill:#fff}.window{fill:#7db4e8}.door{fill:none;stroke:#777}.name,.size{text-anchor:middle;fill:#222;pointer-events:none}.dot{fill:#fff;stroke:#2f6bd8;pointer-events:none}.dot.gone{stroke:#d33}.hit{fill:transparent}
+#view{position:fixed;inset:0;width:100%;height:100%;touch-action:none}</style>
+<canvas id="view"></canvas><button id="homes-open" hidden></button>
+<section id="plan" data-stage="choose"><div class="panel choose"><button id="plan-pick" onclick="document.getElementById('plan-file').click()">Add a picture of a floor plan</button><input type="file" id="plan-file" accept="image/*" hidden><button id="plan-blank">Draw it yourself</button><p id="plan-claude"></p></div>
+<div class="panel reading"><img id="plan-preview" alt="" width="200"><p>Reading the plan</p><button id="plan-stop">Stop</button></div>
+<svg id="drawing" class="edit"></svg><div class="panel edit"><p id="plan-note" style="margin:0;width:100%"></p>
+<form id="known"><label for="known-size">One real width:</label><select id="known-room"></select><input id="known-size" class="size" placeholder="12 ft"><button>Set</button></form>
+<div id="edit-none"><button data-add="room">Room</button><button data-add="door">Door</button><button data-add="open">Opening</button><button data-add="window">Window</button></div>
+<div id="edit-room"><input id="room-name" aria-label="Name" size="10"><select id="room-kind" aria-label="Kind"><option value="living">Living</option><option value="bedroom">Bedroom</option><option value="kitchen">Kitchen</option><option value="bath">Bath</option><option value="hall">Hall</option><option value="closet">Closet</option></select><input id="room-w" class="size" aria-label="Width">×<input id="room-h" class="size" aria-label="Depth"><button id="room-delete">Remove</button></div>
+<div id="edit-mark"><select id="mark-kind" aria-label="Kind"><option value="door">Door</option><option value="open">Opening</option><option value="window">Window</option></select><input id="mark-width" class="size" aria-label="Width"><button id="mark-into">Other way</button><button id="mark-hinge">Other side</button><button id="mark-delete">Remove</button></div>
+<label id="picture-row"><input type="checkbox" id="show-picture" checked> Picture</label><button id="plan-delete" hidden></button><button id="plan-close">Close</button><button id="plan-go">Walk in</button></div></section>
+<script type="module" src="./main.ts"></script></html>
