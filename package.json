@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Furnish a room in 3D with real products that fit it",
+  "description": "Furnish a room in 3D with furniture that fits it",
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
     "dev": "vite",

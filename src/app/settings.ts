@@ -18,10 +18,10 @@ const text = (m: Mine) => JSON.stringify(write(m));
 export class Keeper {
   readonly settings: Settings; private readonly before: Step[]; private now: string; private all: Change[];
   constructor() {
-    const s = (get(KEY) ?? {}) as { changes?: unknown }, before = get(BEFORE), { mine } = read(s);
+    const s = (get(KEY) ?? {}) as { changes?: unknown; picks?: unknown }, before = get(BEFORE), { mine } = read(s);
     this.settings = mine;
     this.before = (Array.isArray(before) ? before as unknown[] : []).flatMap(step).slice(-STEPS);
-    this.now = text(this.settings); this.all = s.changes === undefined ? listOf(mine) : readList(s.changes);
+    this.now = text(this.settings); this.all = s.changes === undefined || s.picks ? listOf(mine) : readList(s.changes);
   }
   /** What's different from the first room, the newest first. */
   get changes() { return showing(this.settings, this.all).reverse(); }

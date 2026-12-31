@@ -1,4 +1,4 @@
-import type { Point } from './types.ts';
+import type { Piece, Point } from './types.ts';
 
 /** Inches per pixel of a floor plan picture, from one length the person knows (a wall, a door) and its two ends in the picture. */
 export function inchesPerPixel(from: Point, to: Point, inches: number): number {
@@ -23,3 +23,5 @@ export function feetAndInches(inches: number): string {
   const total = Math.round(inches), feet = Math.floor(total / 12), rest = total % 12;
   return feet === 0 ? `${rest}″` : rest === 0 ? `${feet}′` : `${feet}′ ${rest}″`;
 }
+/** A piece's size as people say it. */
+export const sizeOf = (p: Piece) => ([['w', 'wide'], ['d', 'deep'], ...(p.kind === 'rug' ? [] : [['h', 'high']])] as ['w' | 'd' | 'h', string][]).map(([k, s]) => `${feetAndInches(p[k])} ${s}`).join(', ');

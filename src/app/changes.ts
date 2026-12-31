@@ -1,10 +1,8 @@
 // The changes someone made, each on its own and with a plain name, so one can be taken back while the rest stays.
 import { PARTS, nameOf, type Part } from '../scene/colors.ts';
 import { STYLES } from '../scene/styles.ts';
-import { dollars } from '../shop/budget.ts';
-import type { Found } from '../shop/links.ts';
 import { seats } from '../plan/settle.ts';
-import { called, drawn, fresh, read, settleIn, type Mine } from './mine.ts';
+import { called, fresh, read, settleIn, shown, type Mine } from './mine.ts';
 
 /** What one change did: for each thing it touched, what that was and what it became. Undefined is as the style or the first room has it. */
 export interface Change { name: string; did: Record<string, [was: unknown, now: unknown]> }
@@ -13,12 +11,11 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
 type Facts = Map<string, unknown>;
 /** Everything about a room as single facts: `wall`, `there lamp 2`, `place sofa`. */
 function facts(m: Mine): Facts {
-  const f: Facts = new Map<string, unknown>([['style', m.style], ['budget', m.budget], ...PARTS.map(p => [p, m.colors[p]] as [string, unknown])]), all = drawn(m);
+  const f: Facts = new Map<string, unknown>([['style', m.style], ...PARTS.map(p => [p, m.colors[p]] as [string, unknown])]), all = shown(m);
   m.ids.forEach((id, i) => {
     const p = all[i];
     f.set(`there ${id}`, Boolean(p));
     if (p) { f.set(`place ${id}`, [p.x, p.y, p.turn]); f.set(`size ${id}`, [p.piece.w, p.piece.d, p.piece.h]); f.set(`color ${id}`, p.piece.color); f.set(`form ${id}`, p.piece.side ?? p.piece.shape); }
-    if (m.picks.has(i)) f.set(`pick ${id}`, m.picks.get(i));
   });
   return f;
 }
@@ -32,7 +29,7 @@ function room(f: Facts): Mine {
     const [place, size, color, form] = whole(f, id);
     if (!f.get(`there ${id}`)) { if (first.has(`there ${id}`)) pieces[id] = 0; } else if (!first.has(`there ${id}`) || !same(whole(f, id), whole(first, id))) pieces[id] = [...place as number[], ...size as number[], ...(color || form ? [color] : []), ...(form ? [form] : [])];
   }
-  return read({ style: get('style'), colors: Object.fromEntries(PARTS.flatMap(p => get(p) ? [[p, get(p)]] : [])), budget: get('budget'), pieces, picks: ids.flatMap(id => f.get(`there ${id}`) && get(`pick ${id}`) ? [[id, get(`pick ${id}`)]] : []) }).mine;
+  return read({ style: get('style'), colors: Object.fromEntries(PARTS.flatMap(p => get(p) ? [[p, get(p)]] : [])), pieces }).mine;
 }
 
 const PAINTED: Record<Part, string> = { wall: 'walls', fabric: 'sofa', wood: 'wood', accent: 'pillows' };
@@ -41,9 +38,8 @@ export function split(before: Mine, after: Mine, asked?: string[]): Change[] {
   const a = facts(before), b = facts(after), out: Change[] = [], differs = (k: string) => !same(a.get(k), b.get(k)), add = (name: string, ...keys: string[]) => { const c = { name: big(name), did: Object.fromEntries(keys.map(k => [k, [a.get(k), b.get(k)] as [unknown, unknown]])) }; out.push(c); return c; };
   if (differs('style')) add(`${STYLES[after.style].name} style`, 'style', ...PARTS.filter(p => differs(p) && !b.get(p)));
   for (const p of PARTS) if (differs(p) && (b.get(p) || !differs('style'))) add(b.get(p) ? `${nameOf(String(b.get(p)))} ${PAINTED[p]}` : `${PAINTED[p]} as the style has them`, p);
-  if (differs('budget')) add(after.budget === null ? 'No budget' : `${dollars(after.budget)} budget`, 'budget');
   const ids = [...new Set([...before.ids, ...after.ids])], is = (f: Facts, id: string) => f.get(`there ${id}`) === true, came = ids.filter(id => !is(a, id) && is(b, id)), went = ids.filter(id => is(a, id) && !is(b, id));
-  const there = (c: Change, id: string) => { c.did[`there ${id}`] = [is(a, id) ? whole(a, id) : false, is(b, id) ? whole(b, id) : false]; }, sofa = (m: Mine, id: string) => { const p = drawn(m)[m.ids.indexOf(id)]; return Boolean(p && seats(p)); };
+  const there = (c: Change, id: string) => { c.did[`there ${id}`] = [is(a, id) ? whole(a, id) : false, is(b, id) ? whole(b, id) : false]; }, sofa = (m: Mine, id: string) => { const p = shown(m)[m.ids.indexOf(id)]; return Boolean(p && seats(p)); };
   let main: Change | undefined;
   for (const id of came) {
     const color = b.get(`color ${id}`), c: Change = { name: big(`${color ? `${nameOf(String(color))} ` : ''}${low(id)}`), did: {} }, instead = went.findIndex(w => sofa(before, w) && sofa(after, id));
@@ -59,7 +55,6 @@ export function split(before: Mine, after: Mine, asked?: string[]): Change[] {
       const c = add([differs(`size ${id}`) ? (w! * d! > W! * D! ? 'bigger' : w! * d! < W! * D! ? 'smaller' : '') : '', color, form === 'left' || form === 'right' ? '' : form, name].filter(Boolean).join(' '), ...look, ...(place ? [`place ${id}`] : []));
       if (differs(`size ${id}`)) main ??= c;
     } else if (place && (!asked || asked.includes(id))) { const c = add(`${name} moved`, `place ${id}`); main ??= c; } else if (place) moved.push(id);
-    if (differs(`pick ${id}`)) { const f = b.get(`pick ${id}`) as Found | undefined; add(!f ? `${name} as drawn` : f.url === null ? `${name} for ${dollars(f.price!)}` : `picked ${f.name}`, `pick ${id}`); };
   }
   for (const id of moved) if (main) main.did[`place ${id}`] = [a.get(`place ${id}`), b.get(`place ${id}`)]; else add(`${low(id)} moved`, `place ${id}`);
   return out;
