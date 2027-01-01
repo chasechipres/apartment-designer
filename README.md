@@ -10,7 +10,9 @@ It's early, and it's one room on purpose. Once this room works well, it grows to
 
 - **Walk in.** Drag to look, and tap the floor to walk there. With a mouse, drag with the right button to slide sideways, forward or back.
   The arrow keys and WASD walk too. Walls and furniture stop you. Pinch or scroll to zoom.
-- **Three styles:** Japandi, mid-century and Scandinavian change the colors, the picture on the wall and the light that bounces off them.
+- **Eight styles:** Japandi, mid-century, Scandinavian, coastal, Mediterranean, boho, industrial and moody. Each changes the walls, the floor, the
+  furniture's colors and the picture on the wall. The light changes too: a clear morning for coastal, strong noon sun for Mediterranean, a golden
+  hour for boho, a gray day for industrial and an evening by lamplight for moody.
 - **Colors** for the walls, the sofa, the wood and the pillows, on top of a style. New walls change the
   light in the whole room, which is measured again in the background.
 - **Tap a piece** to see its name and size. The list behind the room's name has every piece too.
@@ -85,8 +87,8 @@ npm test
 - **From the plan** (`src/scene/`): walls, windows, doors and furniture are built from their real sizes, with no downloaded models.
   Textures, pictures and the trees outside are drawn by `npm run textures`.
 - **Soft light, measured once** (`src/light/`): `npm run bake` sends rays from every corner of every surface, for the sky in the windows,
-  the lamps and four bounces, in each style. It takes about a minute. `npm run bake -- --quick` is rougher and takes 15
-  seconds. Run it again after changing the plan, the furniture or the colors. When a piece changes, the page measures the light round it
+  the lamps and four bounces, in each style and its own daylight (`light` in `src/scene/styles.ts`). It takes over a minute. `npm run bake -- --quick` is rougher and
+  takes 25 seconds. Each style adds about half a megabyte to the page. Run it again after changing the plan, the furniture or the colors. When a piece changes, the page measures the light round it
   itself, in the background (`measure.ts`). That takes some seconds, so first the piece gets quick light that fits its shape, with its folds and
   edges darker, and the shadow on the floor and the walls goes where it went (`quick.ts`). What didn't change keeps the light it has.
 - **The sun, live** (`src/app/view.ts`): a real shadow, plus one reflection of the room. When you stand still, the page adds up 48

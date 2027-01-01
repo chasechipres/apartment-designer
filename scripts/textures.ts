@@ -53,6 +53,14 @@ for (let k = 0; k < 60; k++) {
 await picture('ink', W, H, `${page}<g fill="none" stroke="#2B2A26" stroke-linecap="round">${ink}</g><rect x="${W * .22}" y="${H * .84}" width="${W * .56}" height="6" fill="#6E7763"/>`);
 await picture('shapes', W, H, `${page}<rect x="${W * .12}" y="${H * .12}" width="${W * .4}" height="${H * .76}" fill="#D9A441"/><circle cx="${W * .52}" cy="${H * .56}" r="${H * .32}" fill="#7A2430"/><rect x="${W * .66}" y="${H * .12}" width="${W * .22}" height="${H * .42}" fill="#2F4B57"/>`);
 await picture('sky', W, H, `${page}<defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="#8FB4CC"/><stop offset=".62" stop-color="#E9EEF0"/><stop offset=".64" stop-color="#5E94B8"/><stop offset="1" stop-color="#2F5D7C"/></linearGradient></defs><rect x="${W * .1}" y="${H * .1}" width="${W * .8}" height="${H * .8}" fill="url(#a)"/>`);
+let waves = '';
+for (const [k, fill] of ['#C9DAD8', '#8FB3B5', '#4F7F93', '#27486B'].entries()) { const y = H * (.38 + k * .14); waves += `<path d="M0 ${y}C${W * .2} ${y - 70 + k * 14} ${W * .32} ${y + 60} ${W * .54} ${y}S${W * .86} ${y - 56} ${W} ${y + 8}V${H}H0Z" fill="${fill}"/>`; }
+await picture('waves', W, H, `${page}<circle cx="${W * .72}" cy="${H * .22}" r="${H * .1}" fill="#D9BF94"/>${waves}`);
+const arch = (x: number, w: number, top: number, fill: string) => `<path d="M${W * x} ${H}V${H * top + W * w / 2}a${W * w / 2} ${W * w / 2} 0 0 1 ${W * w} 0V${H}Z" fill="${fill}"/>`;
+await picture('arches', W, H, `${page}${arch(.08, .4, .1, '#C0673F')}${arch(.15, .26, .3, '#E6C9A0')}${arch(.54, .36, .34, '#1F4E9C')}${arch(.62, .2, .55, '#7C7F4B')}`);
+await picture('suns', W, H, `${page}${[['#B4532F', .8], ['#EFE8DA', .69], ['#DDA23A', .6], ['#EFE8DA', .49], ['#2E6B68', .4], ['#EFE8DA', .29], ['#B4532F', .2]].map(([fill, r]) => `<circle cx="${W * .5}" cy="${H * .92}" r="${H * Number(r)}" fill="${fill}"/>`).join('')}<rect y="${H * .92}" width="${W}" height="${H * .08}" fill="#D9A084"/>`);
+await picture('grid', W, H, `${page}<g fill="#1E1F21">${[[.1, .12, .24, .76], [.37, .12, .27, .34], [.67, .54, .23, .34]].map(([x, y, w, h]) => `<rect x="${W * x!}" y="${H * y!}" width="${W * w!}" height="${H * h!}"/>`).join('')}</g><rect x="${W * .37}" y="${H * .54}" width="${W * .27}" height="${H * .34}" fill="#9A5A33"/><rect x="${W * .67}" y="${H * .12}" width="${W * .23}" height="${H * .34}" fill="#A9A8A4"/>`);
+await picture('moon', W, H, `<rect width="${W}" height="${H}" fill="#1F3A45"/><circle cx="${W * .5}" cy="${H * .4}" r="${H * .24}" fill="#D8C9A6"/><path d="M0 ${H * .74}L${W * .24} ${H * .5}L${W * .42} ${H * .7}L${W * .66} ${H * .46}L${W} ${H * .78}V${H}H0Z" fill="#16262B"/><path d="M0 ${H * .88}L${W * .34} ${H * .7}L${W * .7} ${H * .86}L${W} ${H * .74}V${H}H0Z" fill="#6A2C40"/>`);
 // trees out of focus, all the way round; the ends meet
 const BW = 2048, BH = 512;
 let trees = '';
