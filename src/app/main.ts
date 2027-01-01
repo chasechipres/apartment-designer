@@ -4,7 +4,7 @@ import { Floor } from '../plan/path.ts';
 import { sizeOf } from '../plan/scale.ts';
 import { SHOWN, STYLE_ORDER, partsOf } from '../scene/home.ts';
 import { STYLES, type StyleId } from '../scene/styles.ts';
-import { asker } from '../shop/claude.ts';
+import { asker, looker } from '../shop/claude.ts';
 import { Ask } from './ask.ts';
 import { Carry } from './carry.ts';
 import { List } from './list.ts';
@@ -13,6 +13,7 @@ import { corners, loadTextures, packed } from './assets.ts';
 import { Room } from './room.ts';
 import { Made } from './made.ts';
 import { coats, shown } from './mine.ts';
+import { OwnPieces } from './own.ts';
 import { Keeper } from './settings.ts';
 import { swipe } from './swipe.ts';
 import { CALM, View } from './view.ts';
@@ -31,7 +32,7 @@ async function start() {
   room.onChange = () => walk.refloor(new Floor(SHOWN.apartment, room.home.layout.filter(p => p !== null)));
 
   // settings for the whole app
-  const keeper = new Keeper(), { settings } = keeper, sheets = ['settings', 'list', 'colors', 'ask'].map($), openers = { settings: $('gear'), list: $('list-open'), colors: $('colors-open'), ask: $('ask-open') };
+  const keeper = new Keeper(), { settings } = keeper, sheets = ['settings', 'list', 'own', 'colors', 'ask'].map($), openers = { settings: $('gear'), list: $('list-open'), own: $('own-open'), colors: $('colors-open'), ask: $('ask-open') };
   const list = new List(settings, i => pick(i));
   type Sheet = keyof typeof openers;
   let picked: number | null = null, ask: Ask | null = null;
@@ -41,7 +42,7 @@ async function start() {
     const was = showing();
     for (const s of sheets) { s.hidden = s.id !== which; openers[s.id as Sheet].setAttribute('aria-expanded', String(!s.hidden)); }
     document.body.classList.toggle('low', which !== null && which !== 'settings');
-    if (which) { pick(null); hint.hidden = true; const s = sheets.find(q => q.id === which)!; if (focus) (which === 'ask' && matchMedia('(hover:hover)').matches ? $('wish') : s.querySelector<HTMLElement>('h2')!).focus(); if (which !== 'settings' && matchMedia('(max-width:640px)').matches) view.covered = s.offsetHeight / canvas.clientHeight; } else { if (picked === null) view.covered = 0; if (was && focus) openers[was].focus(); }
+    if (which) { pick(null); hint.hidden = true; const s = sheets.find(q => q.id === which)!; if (focus) (which === 'ask' && matchMedia('(hover:hover)').matches ? $('wish') : s.querySelector<HTMLElement>('h2')!).focus(); if (which !== 'settings' && matchMedia('(max-width:640px)').matches) view.covered = s.offsetHeight / canvas.clientHeight; } else { if (picked === null) view.covered = 0; if (was && focus) openers[was === 'own' ? 'list' : was].focus(); }
     ask?.draw();
     view.touch();
   };
@@ -55,12 +56,13 @@ async function start() {
   const show = () => {
     room.show(settings.style, settings.colors, shown(settings), coats(settings));
     if (picked !== null && !room.home.layout[picked]) pick(null);
-    label(); list.draw(); palette.draw(settings.style, settings.colors);
+    label(); own.pick(picked); list.draw(); palette.draw(settings.style, settings.colors);
     for (const b of styles.querySelectorAll('button')) { const on = b.value === settings.style; b.setAttribute('aria-pressed', String(on)); if (on) styles.scrollLeft = b.offsetLeft + b.offsetWidth / 2 - styles.clientWidth / 2; }
   };
   /** Shows a change and saves it, as one step to undo. */
-  const change = () => { show(); keeper.save(); drawn(); }, drawn = () => { carry.draw(); made.draw(); };
+  const change = () => { show(); keeper.save(); drawn(); }, drawn = () => { carry.draw(); made.draw(); own.draw(); }, busy = (on: boolean) => { made.busy = on; made.draw(); };
   const carry = new Carry(keeper, change), made = new Made(keeper, change, text => { $('carried').textContent = text; ask?.tell(text); });
+  const own = new OwnPieces({ settings, pick: i => pick(i), open: () => open('own', false), busy, free: () => !made.busy, change: id => { show(); keeper.save([id]); drawn(); } });
   const choose = (id: StyleId) => { settings.style = id; settings.colors = {}; change(); }; // a style sets every color
   for (const id of STYLE_ORDER) {
     const s = STYLES[id], b = document.createElement('button');
@@ -70,7 +72,7 @@ async function start() {
     styles.append(b);
   }
 
-  const pick = (i: number | null) => { picked = i; if (i !== null && ask) ask.context.tapped = i; view.pick(i); panel.hidden = i === null; document.body.classList.toggle('picked', i !== null); if (i !== null) { open(null, false); hint.hidden = true; } label();
+  const pick = (i: number | null) => { picked = i; if (i !== null && ask) ask.context.tapped = i; view.pick(i); panel.hidden = i === null; document.body.classList.toggle('picked', i !== null); if (i !== null) { open(null, false); hint.hidden = true; } label(); own.pick(i);
     const low = matchMedia('(max-width:640px)').matches && i !== null;
     view.covered = low ? panel.offsetHeight / canvas.clientHeight : 0;
     if (low) { const p = room.home.layout[i]!, up = p.piece.kind === 'rug' ? 0 : p.piece.h / 2; walk.face(p.x, up, p.y, CALM); }
@@ -108,10 +110,11 @@ async function start() {
     if (!claude) return;
     const there = (on: boolean) => { $('ask-row').hidden = !on; document.body.classList.toggle('asks', on); };
     there(true);
-    ask = new Ask({ settings, ask: claude, show, busy: on => { made.busy = on; made.draw(); }, gone: () => { if (!showing()) open('ask', false); there(false); }, // so nobody misses why the box went
+    ask = new Ask({ settings, ask: claude, show, busy, free: () => !made.busy, gone: () => { if (!showing()) open('ask', false); there(false); }, // so nobody misses why the box went
       save: about => { keeper.save(about?.map(i => settings.ids[i]!)); drawn(); },
       spot: () => { const { at, yaw } = walk.spot; return { at, to: [at[0] - Math.sin(yaw) * 60, at[1] - Math.cos(yaw) * 60] }; } });
   });
+  void looker().then(l => { if (l) own.allow(l); });
   if (options.has('offscreen')) view.offscreen();
   let said = '';
   const tell = () => { const q = view.quality, text = `${q.kind}, ${q.width} × ${q.height}${q.fps ? `, ${q.fps} fps` : ''}`; if (text !== said) status.textContent = said = text; };

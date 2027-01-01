@@ -2,11 +2,12 @@
 import { PARTS, nameOf, type Part } from '../scene/colors.ts';
 import { STYLES } from '../scene/styles.ts';
 import { seats } from '../plan/settle.ts';
+import type { Own } from '../plan/types.ts';
 import { called, fresh, read, settleIn, shown, type Mine } from './mine.ts';
 
 /** What one change did: for each thing it touched, what that was and what it became. Undefined is as the style or the first room has it. */
 export interface Change { name: string; did: Record<string, [was: unknown, now: unknown]> }
-const MOST = 40, OF = ['place', 'size', 'color', 'form'] as const; // changes kept, an estimate of a long evening
+const MOST = 40, OF = ['place', 'size', 'color', 'form', 'own'] as const; // changes kept, an estimate of a long evening
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null), big = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 type Facts = Map<string, unknown>;
 /** Everything about a room as single facts: `wall`, `there lamp 2`, `place sofa`. */
@@ -15,19 +16,21 @@ function facts(m: Mine): Facts {
   m.ids.forEach((id, i) => {
     const p = all[i];
     f.set(`there ${id}`, Boolean(p));
-    if (p) { f.set(`place ${id}`, [p.x, p.y, p.turn]); f.set(`size ${id}`, [p.piece.w, p.piece.d, p.piece.h]); f.set(`color ${id}`, p.piece.color); f.set(`form ${id}`, p.piece.side ?? p.piece.shape); }
+    if (p) { f.set(`place ${id}`, [p.x, p.y, p.turn]); f.set(`size ${id}`, [p.piece.w, p.piece.d, p.piece.h]); f.set(`color ${id}`, p.piece.color); f.set(`form ${id}`, p.piece.side ?? p.piece.shape); f.set(`own ${id}`, p.piece.own); }
   });
   return f;
 }
-const low = (id: string) => called(id).replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase()); // but not TV stand or L-shaped sofa
+/** What a piece is called in the first of these rooms that has it. */
+const titled = (id: string, ...rooms: Facts[]) => rooms.map(f => (f.get(`own ${id}`) as Own | undefined)?.name).find(Boolean) ?? called(id);
+const low = (id: string, ...rooms: Facts[]) => titled(id, ...rooms).replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase()); // but not TV stand or L-shaped sofa
 const whole = (f: Facts, id: string) => OF.map(k => f.get(`${k} ${id}`) ?? null);
 /** The room that these facts are about. Goes through the same checks as a saved one. */
 function room(f: Facts): Mine {
   const ids = [...f.keys()].flatMap(k => k.startsWith('there ') ? [k.slice(6)] : []), get = (k: string) => f.get(k) ?? undefined;
   const first = facts(fresh()), pieces: Record<string, unknown> = {};
   for (const id of ids) {
-    const [place, size, color, form] = whole(f, id);
-    if (!f.get(`there ${id}`)) { if (first.has(`there ${id}`)) pieces[id] = 0; } else if (!first.has(`there ${id}`) || !same(whole(f, id), whole(first, id))) pieces[id] = [...place as number[], ...size as number[], ...(color || form ? [color] : []), ...(form ? [form] : [])];
+    const [place, size, color, form, own] = whole(f, id);
+    if (!f.get(`there ${id}`)) { if (first.has(`there ${id}`)) pieces[id] = 0; } else if (!first.has(`there ${id}`) || !same(whole(f, id), whole(first, id))) pieces[id] = [...place as number[], ...size as number[], ...(own ? [own] : []), ...(color || form ? [color] : []), ...(form ? [form] : [])];
   }
   return read({ style: get('style'), colors: Object.fromEntries(PARTS.flatMap(p => get(p) ? [[p, get(p)]] : [])), pieces }).mine;
 }
@@ -42,21 +45,22 @@ export function split(before: Mine, after: Mine, asked?: string[]): Change[] {
   const there = (c: Change, id: string) => { c.did[`there ${id}`] = [is(a, id) ? whole(a, id) : false, is(b, id) ? whole(b, id) : false]; }, sofa = (m: Mine, id: string) => { const p = shown(m)[m.ids.indexOf(id)]; return Boolean(p && seats(p)); };
   let main: Change | undefined;
   for (const id of came) {
-    const color = b.get(`color ${id}`), c: Change = { name: big(`${color ? `${nameOf(String(color))} ` : ''}${low(id)}`), did: {} }, instead = went.findIndex(w => sofa(before, w) && sofa(after, id));
+    const color = b.get(`color ${id}`), c: Change = { name: big(`${color ? `${nameOf(String(color))} ` : ''}${low(id, b)}`), did: {} }, instead = went.findIndex(w => sofa(before, w) && sofa(after, id));
     there(c, id); if (instead >= 0) there(c, went.splice(instead, 1)[0]!);
     out.push(c); main ??= c;
   }
-  for (const id of went) { const c: Change = { name: big(`${low(id)} taken out`), did: {} }; there(c, id); out.push(c); }
+  for (const id of went) { const c: Change = { name: big(`${low(id, a)} taken out`), did: {} }; there(c, id); out.push(c); }
   const moved: string[] = [];
   for (const id of ids.filter(id => is(a, id) && is(b, id))) {
-    const name = low(id), keys = OF.map(k => `${k} ${id}`).filter(differs), look = keys.filter(k => !k.startsWith('place ')), place = keys.some(k => k.startsWith('place '));
+    const name = low(id, b), keys = OF.map(k => `${k} ${id}`).filter(differs), look = keys.filter(k => !k.startsWith('place ')), place = keys.some(k => k.startsWith('place '));
     if (look.length) {
       const [w, d] = b.get(`size ${id}`) as number[], [W, D] = a.get(`size ${id}`) as number[], form = differs(`form ${id}`) ? String(b.get(`form ${id}`)) : '', color = differs(`color ${id}`) && b.get(`color ${id}`) ? nameOf(String(b.get(`color ${id}`))) : '';
       const c = add([differs(`size ${id}`) ? (w! * d! > W! * D! ? 'bigger' : w! * d! < W! * D! ? 'smaller' : '') : '', color, form === 'left' || form === 'right' ? '' : form, name].filter(Boolean).join(' '), ...look, ...(place ? [`place ${id}`] : []));
+      if (differs(`own ${id}`)) c.name = big(`${name} rebuilt`);
       if (differs(`size ${id}`)) main ??= c;
     } else if (place && (!asked || asked.includes(id))) { const c = add(`${name} moved`, `place ${id}`); main ??= c; } else if (place) moved.push(id);
   }
-  for (const id of moved) if (main) main.did[`place ${id}`] = [a.get(`place ${id}`), b.get(`place ${id}`)]; else add(`${low(id)} moved`, `place ${id}`);
+  for (const id of moved) if (main) main.did[`place ${id}`] = [a.get(`place ${id}`), b.get(`place ${id}`)]; else add(`${low(id, b)} moved`, `place ${id}`);
   return out;
 }
 /** The list with new changes on it. A newer change of the same thing takes over from the older one, so each thing is on the list once. */
@@ -90,9 +94,9 @@ export function takeBack(m: Mine, list: Change[], one: Change): { mine: Mine; li
   }
   const next = room(f), before = facts(next), moved = settleIn(next, back), after = facts(next);
   // what a change was about may be gone now, and then only what moved with it is left of it
-  const rest = list.filter(c => c !== one).map(c => { const id = (k: string) => /^\S+ (.+)$/.exec(k)?.[1], there = Object.entries(c.did).filter(([k]) => k.startsWith('there ') || !id(k) || after.get(`there ${id(k)}`) !== undefined); return there.length === Object.keys(c.did).length ? c : { name: there.length === 1 ? `${called(id(there[0]![0])!)} moved` : `${there.length} pieces moved`, did: Object.fromEntries(there) }; }).filter(c => Object.keys(c.did).length);
-  const fit: Change = { name: moved.length === 1 ? `${called(moved[0]!)} moved` : `${moved.length} pieces moved to fit`, did: Object.fromEntries(moved.map(id => [`place ${id}`, [before.get(`place ${id}`), after.get(`place ${id}`)]])) };
-  return { mine: next, moved: moved.map(low), list: join(rest, moved.length ? [fit] : []) };
+  const rest = list.filter(c => c !== one).map(c => { const id = (k: string) => /^\S+ (.+)$/.exec(k)?.[1], there = Object.entries(c.did).filter(([k]) => k.startsWith('there ') || !id(k) || after.get(`there ${id(k)}`) !== undefined); return there.length === Object.keys(c.did).length ? c : { name: there.length === 1 ? `${titled(id(there[0]![0])!, after)} moved` : `${there.length} pieces moved`, did: Object.fromEntries(there) }; }).filter(c => Object.keys(c.did).length);
+  const fit: Change = { name: moved.length === 1 ? `${titled(moved[0]!, after)} moved` : `${moved.length} pieces moved to fit`, did: Object.fromEntries(moved.map(id => [`place ${id}`, [before.get(`place ${id}`), after.get(`place ${id}`)]])) };
+  return { mine: next, moved: moved.map(id => low(id, after)), list: join(rest, moved.length ? [fit] : []) };
 }
 /** The changes in a room that came without a list. */
 export const listOf = (m: Mine) => split(fresh(), m);

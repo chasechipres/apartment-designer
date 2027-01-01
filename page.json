@@ -1,8 +1,10 @@
 {
   "link": "https://claude.ai/artifact/EDEtEeDN8fmFXZS6FXjPkv",
-  "build": "2d461221",
+  "build": "3aca6c5c",
   "uses": {
-    "sample": {},
+    "sample": {
+      "images": true
+    },
     "ui": {
       "claims": [
         "comment"

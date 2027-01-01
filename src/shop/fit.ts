@@ -63,7 +63,7 @@ export function checker(a: Apartment, was: Placed[]) {
     if (!before.has(old)) before.set(old, new Set(check(a, was).map(p => say(p, old))));
     const out = check(a, next).map(p => say(p, now)).filter(s => !before.get(old)!.has(s)), room = a.rooms.find(({ rect: r }) => now.x > r.x && now.x < r.x + r.w && now.y > r.y && now.y < r.y + r.h)?.rect;
     if (room && now.piece.kind !== 'rug' && !out.length && !walks(next, room)) out.push('Leaves less than 30 inches to walk past');
-    if (!wayIn(a, now.piece).fits && (!old || wayIn(a, old.piece).fits)) out.push('May not go through the front door');
+    if (!now.piece.own && !wayIn(a, now.piece).fits && (!old || wayIn(a, old.piece).fits)) out.push('May not go through the front door');
     return [...new Set(out)];
   };
 }
