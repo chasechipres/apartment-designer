@@ -5,7 +5,7 @@ import type { Settings } from './settings.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', name = '') => { const e = document.createElement(tag); e.textContent = text; if (name) e.className = name; return e; };
-const IDEAS = ['Make the walls dark green', 'Make the rug round', 'Make it cozier'];
+const IDEAS = ['Make the walls dark green', 'Add a fish tank', 'Make it cozier'];
 interface Page { settings: Settings; ask: Asker; /** Where they stand, and a spot they look at. */ spot(): { at: readonly [number, number]; to: readonly [number, number] }; /** Draws the room again. */ show(): void; /** Saves it, as one step to undo. `about` are the pieces they asked about. */ save(about: number[] | undefined): void; /** Claude started or stopped. */ busy(on: boolean): void; /** Nothing else is changing the room. */ free(): boolean; gone(): void }
 
 export class Ask {

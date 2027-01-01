@@ -20,6 +20,10 @@ It's early, and it's one room on purpose. Once this room works well, it grows to
   turns, resizes, recolors, adds or takes out furniture, or changes the colors or style. For something big, like an L-shaped sofa,
   other pieces move to make room, and Claude says which. Everything has to fit, with the front door opening and room to walk. If nothing
   works, Claude says what would. Colors you set stay when you ask for something else, also when you try another style in the chat.
+- **Add a setup.** Behind the room's name are four that are ready: a PC setup, a coffee station, a bar cart and a reading nook. Each finds its own
+  place, and other pieces move to make room. The PC setup takes the desk's place, and the nook goes to the window. No Claude needed.
+- **Ask for anything else,** like a fish tank or a piano. On the Claude page, Claude builds it from simple parts at a real size, in the style's
+  wood, fabric and metal, and finds a place for it. Tap it and type what looks wrong to change it.
 - **Add your own furniture.** On the Claude page, open the list behind the room's name, choose a picture of a piece and type its width, depth and
   height. Claude rebuilds it from simple parts at exactly that size, and other pieces move to make room, or it takes the place of one you
   choose. Tap it to turn it, take it out, or type what looks wrong, and Claude changes that. It's a likeness and not a copy: small details get lost.
@@ -44,6 +48,7 @@ It's early, and it's one room on purpose. Once this room works well, it grows to
 | Where | [GitHub Pages](https://chasechipres.github.io/apartment-designer/) | [A page inside Claude](https://claude.ai/artifact/EDEtEeDN8fmFXZS6FXjPkv) |
 | Sign-in | None | Claude |
 | Asking for a change | Not there, since it has no Claude | Claude, on the visitor's own plan |
+| Adding a setup | A button for each | A button for each, or ask in the chat |
 | Adding your own furniture | Not there, but a code with such a piece opens, and it can be turned and taken out | Claude, on the visitor's own plan |
 
 The demo goes out by itself: every push to `main` runs the tests and publishes the page, once Pages is on (Settings > Pages > Source:
@@ -127,7 +132,7 @@ the room changes later. Whatever comes back in is checked value by value: names,
 the room. What isn't right is left out, and the page says how many things that were. In rooms saved before January 2027 a piece could stand for a
 product: it keeps that size and color, and its price and link are gone, like the budget.
 
-`src/shop/ask.ts` is what Claude is told, and the two things it can do: `arrange` furniture and change the `look`. It sends
+`src/shop/ask.ts` is what Claude is told, and the three things it can do: `arrange` furniture, `build` something from parts and change the `look`. It sends
 numbers and names, never code. Claude can leave out where something goes, and `arrange` finds the spot. If no layout works, nothing in that
 request happens, and Claude gets the reason and what would work, like a smaller size or without one piece. Claude sees the room, each piece's
 name and where it stands, what's in view, what you tapped, what you typed, and the last three requests with their answers.
@@ -148,6 +153,17 @@ one back sets only its own facts back, and `settle.ts` makes room when something
   fixed. The saved room and a copied code carry the parts, never the picture, which makes a code some hundred characters longer.
 - **On a phone** a piece costs no more to draw than the room's own: the 15 it was tried on had 600 to 23,000 triangles, and the
   sofa has 32,000. There are 60 parts at most, with simpler cushions when there are many.
+
+## Setups
+
+`src/own/setups.ts` has the ready ones, written in the same parts as your own furniture and checked by eye, so the same code checks, builds, saves and
+undoes them. A setup is one piece or a few: the nook is a chair, a lamp and a side table, and each can be moved or taken out. `arrange` adds
+the first where it was asked for and the others beside it, all or none. What the chat builds goes through the same checks, but nobody has looked at it
+first: it's as good as Claude's answer.
+
+- **A color can say `theme`** instead of a hex, for wood, fabric and metal, and then it changes with the style.
+- **The front door** isn't checked for these, since a setup comes in parts.
+- **On a phone** the largest setup, the PC setup, has 12,600 triangles, and the sofa has 32,000.
 
 ## Changing it
 

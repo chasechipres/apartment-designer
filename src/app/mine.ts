@@ -5,6 +5,7 @@ import { distance, footprints, rectPolygon } from '../plan/geometry.ts';
 import { PIECES } from '../plan/pieces.ts';
 import { seats, settle, wallOf, type Want } from '../plan/settle.ts';
 import { ownOf, ownPaints } from '../own/parts.ts';
+import { SETUPS, type Setup } from '../own/setups.ts';
 import type { Own, Piece, PieceKind, Placed, Rect, Shape, Wall } from '../plan/types.ts';
 import { PARTS, colorFor, ownCoat, paintable, tint, type Colors } from '../scene/colors.ts';
 import { SHOWN, STYLE_ORDER } from '../scene/home.ts';
@@ -146,9 +147,11 @@ interface Job { i: number; id: string; old: Placed | null; piece: Piece; /** The
 /**
  * Moves, turns, resizes, recolors, adds or takes out pieces, all together or not at all. When something doesn't fit, other pieces move to make
  * room, unless `keep` names them. Throws with the reason when no layout works, and with what would, and then nothing has changed. Says what it did.
+ * A new piece can also be a setup, by its name.
  */
 export function arrange(m: Mine, list: unknown, keep: unknown = []): string[] {
   if (!Array.isArray(list) || !list.length || list.length > MOST) throw new Error(`Give a list of 1 to ${MOST} changes`);
+  if (list.some(setupOf)) return setUp(m, list, Array.isArray(keep) ? keep : []);
   const ids = [...m.ids], base = shown(m), edits = new Map(m.edits), done: string[] = [], jobbed = new Set<number>(), out: { i: number; was: Placed }[] = [], jobs: Job[] = [];
   const now = [...base];
   const changes = (list as unknown[]).map(v => { const c = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>; return { c, has: (k: string) => c[k] !== undefined && c[k] !== null }; });
@@ -169,7 +172,7 @@ export function arrange(m: Mine, list: unknown, keep: unknown = []): string[] {
       if (i < 0) { i = ids.push(n === 1 ? 'own' : `own ${n}`) - 1; base.push(null); now.push(null); }
     } else if (has('add')) {
       const kind = KINDS.get(plain(c.add));
-      if (!kind) throw new Error(`Can't add "${plain(c.add)}". There are only these: ${Object.values(PIECES).map(p => p.name.toLowerCase()).join(', ')}`);
+      if (!kind) throw new Error(`Can't add "${plain(c.add)}". There are only these: ${[...Object.values(PIECES), ...SETUPS].map(p => p.name.toLowerCase()).join(', ')}`);
       let n = 1; i = ids.indexOf(kind);
       while (i >= 0 && (base[i] || jobbed.has(i)) || (i < 0 && n === 1 && OWN.includes(kind))) i = ids.indexOf(`${kind} ${++n}`);
       if (i < 0) { i = ids.push(n === 1 ? kind : `${kind} ${n}`) - 1; base.push(null); now.push(null); }
@@ -187,7 +190,7 @@ export function arrange(m: Mine, list: unknown, keep: unknown = []): string[] {
     if (has('color') && !color) throw new Error('Write a color as a name and a hex, like "dark green #2F4A3A"');
     if (has('shape') && !(from.shape && isShape(c.shape))) throw new Error(from.shape ? 'A shape is round, oval or rectangular' : `The ${id} has only one shape`);
     if (has('side') && !(from.side && isSide(c.side))) throw new Error(from.side ? 'A side is left or right' : `Only an L-shaped sofa has a side`);
-    if (color && !paintable(from)) throw new Error(from.own ? `The ${id} is a piece of their own, built from a picture. To change its color or look, they can tap it and type what's wrong with it` : `The ${id} has no color to change`);
+    if (color && !paintable(from)) throw new Error(from.own ? `The ${id} is a piece of their own, built from parts. To change its color or look, they can tap it and type what's wrong with it` : `The ${id} has no color to change`);
     // rebuilt, the room treats it as before
     const piece: Piece = { ...from, ...(built && old && { name: built.name, own: { ...built, like: from.own!.like } }), ...size, ...(color && { color: color.text }), ...(isShape(c.shape) && { shape: c.shape }), ...(isSide(c.side) && { side: c.side }) }, moved = has('x') || has('y') || has('turn');
     // a new piece may take the place of one like it that goes away in the same request
@@ -248,6 +251,22 @@ export function arrange(m: Mine, list: unknown, keep: unknown = []): string[] {
   }
   for (const i of at.keys()) if (!jobbed.has(i)) done.push(`moved to make room: ${base[i]!.piece.name.toLowerCase()}: ${tell(i)}. It was ${where(now[i]!, now)}`);
   Object.assign(m, { ids, edits });
+  return done;
+}
+const setupOf = (c: unknown): Setup | undefined => { const { add, remove } = (c && typeof c === 'object' ? c : {}) as Record<string, unknown>; return remove === true ? undefined : SETUPS.find(s => s.name.toLowerCase() === plain(add)); };
+/** Everything else on the list, then each setup piece by piece: the first one where it was asked for, and the others beside it. All of it or nothing, like `arrange`. */
+function setUp(m: Mine, list: unknown[], keep: unknown[]): string[] {
+  const t: Mine = { ...m, ids: [...m.ids], edits: new Map(m.edits) }, others = list.filter(c => !setupOf(c)), done = others.length ? arrange(t, others, keep) : [];
+  for (const c of list) {
+    const setup = setupOf(c);
+    if (!setup) continue;
+    const asked = Object.fromEntries(Object.entries(c as object).filter(([k, v]) => v !== null && v !== undefined && !['add', 'id', 'own'].includes(k))), stays = [...keep], was = shown(t);
+    const out = was.find(p => p && !p.piece.own && p.piece.kind === setup.instead && !keep.some(k => plain(k) === p.piece.name.toLowerCase())), [one, ...beside] = setup.items;
+    const add = (item: object, also: object[] = []) => { const before = shown(t); done.push(...arrange(t, [item, ...also], stays)); const p = shown(t).find((q, i) => q && !before[i])!; stays.push(p.piece.name); return p; };
+    const { near, ...rest } = one, placed = ['wall', 'near', 'x', 'y', 'turn'].some(k => k in asked), first = add({ ...rest, ...(near && !placed && { near }), ...asked }, out ? [{ id: out.piece.name, remove: true }] : []), a = first.turn * Math.PI / 180;
+    for (const { off: [along, front] = [0, 0], ...item } of beside) add({ ...item, x: first.x + along * Math.cos(a) - front * Math.sin(a), y: first.y + along * Math.sin(a) + front * Math.cos(a), turn: first.turn });
+  }
+  Object.assign(m, { ids: t.ids, edits: t.edits });
   return done;
 }
 /**
