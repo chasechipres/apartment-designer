@@ -21,6 +21,12 @@ export type PieceKind = 'sofa' | 'armchair' | 'coffee' | 'tv' | 'rug' | 'lamp' |
   | 'sideboard' | 'plant' | 'sectional';
 /** Real size: `w` along its back, `d` front to back, `h` tall. `legs` is how much shorter it gets with the legs off. */
 export type Shape = 'round' | 'oval' | 'rectangular';
-export interface Piece { kind: PieceKind; name: string; w: number; d: number; h: number; legs?: number; shape?: Shape; /** Its own color, like `dark green #2F4A3A`, in place of the style's. */ color?: string; /** Which end of an L-shaped sofa is the long one, as you face it. */ side?: 'left' | 'right' }
+export interface Piece { kind: PieceKind; name: string; w: number; d: number; h: number; legs?: number; shape?: Shape; /** Its own color, like `dark green #2F4A3A`, in place of the style's. */ color?: string; /** Which end of an L-shaped sofa is the long one, as you face it. */ side?: 'left' | 'right'; /** Someone's own piece, built from a picture. It's drawn from these parts, and `kind` only says how the room treats it. */ own?: Own }
+/** One part of a piece of someone's own: its shape, the letter of its color, and its numbers. `src/own/parts.ts` checks and builds them. */
+type P3 = [x: number, y: number, z: number];
+export type OwnPart = ['box' | 'soft', color: string, middle: P3, size: P3, turn?: P3] | ['pad' | 'ball', color: string, middle: P3, size: P3] | ['round', color: string, middle: P3, size: P3, top?: number]
+  | ['bar', color: string, from: P3, to: P3, thick: number, end?: number] | ['tube', color: string, way: P3[], thick: number] | ['outline', color: string, seen: 'side' | 'front' | 'top', points: [number, number][], from: number, to: number]
+  | ['arc', color: string, middle: [x: number, z: number], radius: number, thick: number, from: number, to: number, bottom: number, top: number];
+export interface Own { name: string; like: PieceKind; colors: Record<string, [finish: string, hex: string]>; parts: OwnPart[] }
 /** A piece on the plan. x and y are its center, `turn` is clockwise degrees, and 0 has its back to the top of the plan. */
 export interface Placed { piece: Piece; x: number; y: number; turn: number }

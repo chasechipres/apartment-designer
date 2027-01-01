@@ -6,7 +6,7 @@ import type { Settings } from './settings.ts';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', name = '') => { const e = document.createElement(tag); e.textContent = text; if (name) e.className = name; return e; };
 const IDEAS = ['Make the walls dark green', 'Make the rug round', 'Make it cozier'];
-interface Page { settings: Settings; ask: Asker; /** Where they stand, and a spot they look at. */ spot(): { at: readonly [number, number]; to: readonly [number, number] }; /** Draws the room again. */ show(): void; /** Saves it, as one step to undo. `about` are the pieces they asked about. */ save(about: number[] | undefined): void; /** Claude started or stopped. */ busy(on: boolean): void; gone(): void }
+interface Page { settings: Settings; ask: Asker; /** Where they stand, and a spot they look at. */ spot(): { at: readonly [number, number]; to: readonly [number, number] }; /** Draws the room again. */ show(): void; /** Saves it, as one step to undo. `about` are the pieces they asked about. */ save(about: number[] | undefined): void; /** Claude started or stopped. */ busy(on: boolean): void; /** Nothing else is changing the room. */ free(): boolean; gone(): void }
 
 export class Ask {
   /** What "it" or "the table" may mean. `tapped` is the piece they tapped since the last wish. */
@@ -36,6 +36,7 @@ export class Ask {
   private async run(text: string) {
     const wish = text.trim().slice(0, 500), { page } = this;
     if (!wish || this.running) return;
+    if (!page.free()) { this.log.replaceChildren(el('p', 'Claude is still building your furniture. Ask again when it’s done.')); return; }
     const call = this.running = new AbortController(), one = el('div', '', 'one'), said = el('p', 'Thinking'), { at, to } = page.spot();
     this.wish.value = ''; this.send.textContent = 'Stop'; this.flash = ''; page.busy(true);
     one.append(el('strong', wish), said); this.log.replaceChildren(one); this.draw(); // only the latest shows

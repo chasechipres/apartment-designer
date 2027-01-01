@@ -38,6 +38,6 @@ export function paints(c: Colors): Paints {
 /** The material that has a piece's main color. */
 const MAIN: Record<PieceKind, MaterialName | null> = { sofa: 'fabric', sectional: 'fabric', armchair: 'fabric2', coffee: 'wood', tv: 'wood', rug: 'rug', lamp: 'metal', table: 'wood', desk: 'wood', bed: 'wood', nightstand: 'wood', dresser: 'wood', bookcase: 'wood', sideboard: 'wood', plant: null };
 /** Whether a piece has one main color to change. */
-export const paintable = (p: Piece) => MAIN[p.kind] !== null;
+export const paintable = (p: Piece) => !p.own && MAIN[p.kind] !== null;
 /** Paint for a piece with a color of its own. Wood keeps a grain. */
 export function ownCoat(p: Piece): Paints { const t = tint(p.color), main = MAIN[p.kind]; return t && main ? { [main]: main === 'wood' ? grain(t.hex) : t.hex } : {}; }

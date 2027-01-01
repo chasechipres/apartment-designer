@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { long } from '../plan/checks.ts';
 import { ell } from '../plan/geometry.ts';
+import { build } from '../own/parts.ts';
 import type { Piece, PieceKind } from '../plan/types.ts';
 import { fbm, noise, random } from './noise.ts';
 import { box, cushion, cylinder, geometry, pillow, rod, slab, solid, turned } from './shapes.ts';
@@ -216,4 +217,4 @@ function sideboard({ w, d, h }: Size) {
 const rug = ({ w, d, shape }: Size) => group(shape === 'round' ? slab(w, d, .55, corner(w, d, shape, -.4), 'rug', .02, 40) : box(w, .55, d, 'rug', 0, .02, 0, { r: .25, size: 40, step: 3 }));
 
 const MAKE: Record<PieceKind, (size: Size) => THREE.Group> = { sofa, armchair, coffee, tv, rug, lamp, table, desk, bed, nightstand, dresser, bookcase, sideboard, plant, sectional };
-export const furniture = (piece: Piece): THREE.Group => MAKE[piece.kind](piece);
+export const furniture = (piece: Piece): THREE.Group => piece.own ? build(piece.own, piece) : MAKE[piece.kind](piece);

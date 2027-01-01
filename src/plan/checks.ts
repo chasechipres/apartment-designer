@@ -15,9 +15,10 @@ export type Problem =
 interface Solid { name: string; shape: Polygon; owner?: Placed }
 
 /** Whether a dining table is long enough for six chairs, with two on each long side. */
-export const long = (p: Piece) => p.kind === 'table' && p.shape !== 'round' && p.w >= 60 && p.w > p.d * 1.3;
+export const long = (p: Piece) => !p.own && p.kind === 'table' && p.shape !== 'round' && p.w >= 60 && p.w > p.d * 1.3;
 /** Chairs that come with a table or a desk, tucked in. */
 export function chairs(p: Placed): Polygon[] {
+  if (p.piece.own) return []; // it's only what the picture showed
   if (p.piece.kind === 'desk') return [turnedBox(p.x, p.y, DESK_CHAIR, DESK_CHAIR, p.turn, 0, p.piece.d / 2 + 11)];
   if (p.piece.kind !== 'table') return [];
   if (long(p.piece)) return [...[-1, 1].flatMap(end => [-1, 1].map(side => turnedBox(p.x, p.y, CHAIR, CHAIR, p.turn, end * p.piece.w / 5, side * (p.piece.d / 2 + 9)))), ...[90, 270].map(turn => turnedBox(p.x, p.y, CHAIR, CHAIR, p.turn + turn, 0, p.piece.w / 2 + 9))];
@@ -68,7 +69,7 @@ export function check(apartment: Apartment, placed: Placed[]): Problem[] {
     if (degrees < 90 && by) found.push({ type: 'door', door, piece: by, opens: degrees, gap: doorGap(door, degrees) });
   }
   // a chair needs room behind the table edge to pull out
-  for (const p of placed.filter(q => q.piece.kind === 'table')) for (const other of placed) {
+  for (const p of placed.filter(q => q.piece.kind === 'table' && !q.piece.own)) for (const other of placed) {
     if (other === p || flat(other)) continue;
     const room = gap(p.piece.shape === 'rectangular' ? footprint(p) : roundTable(p), other);
     if (room < PULL_OUT) found.push({ type: 'chair', piece: p, near: other.piece.name, room });

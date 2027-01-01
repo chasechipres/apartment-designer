@@ -20,6 +20,9 @@ It's early, and it's one room on purpose. Once this room works well, it grows to
   turns, resizes, recolors, adds or takes out furniture, or changes the colors or style. For something big, like an L-shaped sofa,
   other pieces move to make room, and Claude says which. Everything has to fit, with the front door opening and room to walk. If nothing
   works, Claude says what would. Colors you set stay when you ask for something else, also when you try another style in the chat.
+- **Add your own furniture.** On the Claude page, open the list behind the room's name, choose a picture of a piece and type its width, depth and
+  height. Claude rebuilds it from simple parts at exactly that size, and other pieces move to make room, or it takes the place of one you
+  choose. Tap it to turn it, take it out, or type what looks wrong, and Claude changes that. It's a likeness and not a copy: small details get lost.
 - **"The table"** is the piece you tapped, talked about last or have in view. When that could still be two, Claude asks.
 - **The chat panel** shows only your latest request and its answer, and lets a little of the room through. It folds down into the box at the bottom, which then shows when Claude is done.
   On a phone, swipe it down, like the other panels that open from the bottom.
@@ -41,6 +44,7 @@ It's early, and it's one room on purpose. Once this room works well, it grows to
 | Where | [GitHub Pages](https://chasechipres.github.io/apartment-designer/) | [A page inside Claude](https://claude.ai/artifact/EDEtEeDN8fmFXZS6FXjPkv) |
 | Sign-in | None | Claude |
 | Asking for a change | Not there, since it has no Claude | Claude, on the visitor's own plan |
+| Adding your own furniture | Not there, but a code with such a piece opens, and it can be turned and taken out | Claude, on the visitor's own plan |
 
 The demo goes out by itself: every push to `main` runs the tests and publishes the page, once Pages is on (Settings > Pages > Source:
 GitHub Actions). Until then that workflow skips itself.
@@ -53,7 +57,7 @@ npm run page                  # builds the page and writes its name to page.json
 npm run page:check 1a2b3c4d   # is this, from the live page's Settings, the right one?
 ```
 
-`uses` in `page.json` is what the page asks of Claude: answers to what people type, and no Comment button. Commenting takes the left click, so
+`uses` in `page.json` is what the page asks of Claude: answers to what people type, also about a picture, and no Comment button. Commenting takes the left click, so
 with that button on, a left drag didn't turn the view.
 
 ## What you need to run it
@@ -131,6 +135,19 @@ name and where it stands, what's in view, what you tapped, what you typed, and t
 `src/app/changes.ts` compares the room before and after each request, and keeps every difference as a change of its own: what it was and what
 it became. A newer change of the same thing takes over from the older one, so the list shows what's different now and not a history. Taking
 one back sets only its own facts back, and `settle.ts` makes room when something else has moved in.
+
+## Your own furniture
+
+`src/app/own.ts` is the panel. `src/own/read.ts` asks Claude for a list of parts, like boxes, cushions, legs and outlines, with their colors.
+`src/own/parts.ts` checks every value of that list, leaves out the parts that aren't right, builds the rest and stretches the whole to the typed size.
+
+- **Claude also says what it's most like,** and the room treats it that way: a piece like a sofa gets room in front of it. Chairs don't come with it.
+- **It never gets smaller to fit.** If there's no room, nothing changes, and the page says what it could take the place of. Nothing may be
+  taller than the room, and one that may not get through the front door in one piece comes with a note that says so.
+- **The picture** goes to Claude on the visitor's own plan. The page holds it only until it closes, for when something has to be
+  fixed. The saved room and a copied code carry the parts, never the picture, which makes a code some hundred characters longer.
+- **On a phone** a piece costs no more to draw than the room's own: the 15 it was tried on had 600 to 23,000 triangles, and the
+  sofa has 32,000. There are 60 parts at most, with simpler cushions when there are many.
 
 ## Changing it
 

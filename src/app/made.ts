@@ -3,7 +3,7 @@ import type { Change } from './changes.ts';
 import type { Keeper } from './settings.ts';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '') => { const e = document.createElement(tag); e.textContent = text; return e; };
-const and = (l: string[]) => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`;
+export const and = (l: string[]) => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`;
 export class Made {
   /** Claude is changing the room, so nothing else does now. */
   busy = false;
