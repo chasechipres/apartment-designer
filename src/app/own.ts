@@ -1,4 +1,5 @@
 // Adding a piece of one's own from a picture and its size, on the Claude page only, and what one can do with such a piece afterwards.
+import { SETUPS } from '../own/setups.ts';
 import { answer, again, question } from '../own/read.ts';
 import { wayIn } from '../plan/checks.ts';
 import { parseLength } from '../plan/scale.ts';
@@ -12,6 +13,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 /** Inches from what someone typed. A bare number is inches here, since that's how furniture is sold in the US. */
 export const inches = (text: string) => /^\d+(\.\d+)?$/.test(text.trim()) ? Number(text) : parseLength(text);
 const low = (s: string) => s.toLowerCase(), paint = () => new Promise(done => setTimeout(done, 50)); // the page gets to draw before the room works out a place
+const nowhere = ({ without }: Pick<NoRoom, 'without'>) => `There’s no room for it, even with other furniture moved.${without.length ? ` It would fit without the ${and(without)}.` : ''}`;
 interface Page { settings: Mine; /** Draws the room again, and saves it as one step to undo. `about` is the piece's id. */ change(about: string): void; pick(piece: number | null): void; /** Opens the sheet to add one. */ open(): void; /** Claude started or stopped. */ busy(on: boolean): void; free(): boolean }
 
 export class OwnPieces {
@@ -24,6 +26,7 @@ export class OwnPieces {
     this.page = page;
     $<HTMLFormElement>('own-form').onsubmit = e => { e.preventDefault(); if (this.running) this.running.abort(); else void this.add(); };
     $<HTMLFormElement>('fix-form').onsubmit = e => { e.preventDefault(); if (this.running) this.running.abort(); else void this.fix(); };
+    for (const { name } of SETUPS) { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onclick = () => void this.setup(name); $('setups').append(b); }
     $('turn').onclick = () => this.turn();
     $('take-out').onclick = () => { const p = this.here; if (p && this.idle('piece-say')) { arrange(page.settings, [{ id: p.piece.name, remove: true }]); page.change(this.id); page.pick(null); } };
   }
@@ -64,20 +67,37 @@ export class OwnPieces {
         if (!own) { say.textContent = 'Claude didn’t find one clear piece of furniture in that picture. Try one that shows the whole piece.'; return; }
         this.ready = { from, picture, own };
       }
-      const { own } = this.ready, was = shown(settings), before = [...settings.ids], out = $<HTMLSelectElement>('own-place').value;
+      const { own } = this.ready, out = $<HTMLSelectElement>('own-place').value;
       say.textContent = 'Finding a place for it'; await paint();
-      arrange(settings, [{ own, width: size.w, depth: size.d, height: size.h }, ...(out ? [{ id: out, remove: true }] : [])]);
-      const now = shown(settings); at = now.findIndex((p, i) => p?.piece.own && !was[i]);
-      const p = now[at]!, moved = now.flatMap((q, i) => q && was[i] && before[i] && (q.x !== was[i]!.x || q.y !== was[i]!.y || q.turn !== was[i]!.turn) ? [low(q.piece.name)] : []);
-      news = [moved.length ? `To make room, the ${and(moved)} moved.` : '', wayIn(SHOWN.apartment, p.piece).fits ? '' : 'It may not go through the front door in one piece.'].filter(Boolean).join(' ') || 'It’s in your room.';
+      const done = this.put([{ own, width: size.w, depth: size.d, height: size.h }, ...(out ? [{ id: out, remove: true }] : [])]), p = shown(settings)[at = done.at]!;
+      news = [done.moved, wayIn(SHOWN.apartment, p.piece).fits ? '' : 'It may not go through the front door in one piece.'].filter(Boolean).join(' ') || 'It’s in your room.';
       this.pictures.set(JSON.stringify(p.piece.own), picture); this.ready = null;
       say.textContent = ''; $<HTMLFormElement>('own-form').reset(); this.page.change(settings.ids[at]!);
     });
     if (at !== null) { this.page.pick(at); $('piece-say').textContent = news; } else if ($('own').hidden) this.page.open();
   }
+  /** Changes the room, and says where the new piece of one's own is, and what else moved or went. */
+  private put(changes: unknown[]) {
+    const { settings } = this.page, was = shown(settings);
+    arrange(settings, changes);
+    const now = shown(settings), moved = now.flatMap((q, i) => q && was[i] && (q.x !== was[i].x || q.y !== was[i].y || q.turn !== was[i].turn) ? [low(q.piece.name)] : []);
+    return { at: now.findIndex((p, i) => p?.piece.own && !was[i]), moved: moved.length ? `To make room, the ${and(moved)} moved.` : '', went: was.flatMap((p, i) => p && !now[i] ? [low(p.piece.name)] : []) };
+  }
+  /** Adds a setup that's ready. Needs no Claude. */
+  private async setup(name: string) {
+    const say = $('setup-say'), { page } = this;
+    if (!this.idle('setup-say')) return;
+    page.busy(true); say.textContent = 'Finding a place for it'; await paint();
+    try {
+      const { at, moved, went } = this.put([{ add: name }]);
+      say.textContent = ''; page.change(page.settings.ids[at]!); page.pick(at);
+      $('piece-say').textContent = [went.length ? `It took the place of the ${and(went)}.` : '', moved].filter(Boolean).join(' ') || 'It’s in your room.';
+    } catch (e) { say.textContent = e instanceof NoRoom ? nowhere(e) : 'It couldn’t be added, so nothing changed.'; }
+    page.busy(false);
+  }
   /** Says what would have to go, and chooses that, so that one more press does it. */
   private full({ without }: NoRoom) {
-    if (without.length !== 1) return `There’s no room for it, even with other furniture moved.${without.length ? ` It would fit without the ${and(without)}.` : ''}`;
+    if (without.length !== 1) return nowhere({ without });
     const list = $<HTMLSelectElement>('own-place'); list.value = [...list.options].find(o => low(o.value) === without[0])?.value ?? '';
     return `There’s no room for it, even with other furniture moved. It would fit in place of the ${without[0]}. Press Build it again to do that.`;
   }

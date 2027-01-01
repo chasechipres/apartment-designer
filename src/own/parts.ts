@@ -1,4 +1,4 @@
-// A piece of furniture from a list of simple parts, the way Claude writes it down after looking at a picture. `ownOf` checks every value, and
+// A piece of furniture from a list of simple parts, the way Claude writes it down. `ownOf` checks every value, and
 // `build` makes the piece at exactly the size someone typed.
 import * as THREE from 'three';
 import { TessellateModifier } from 'three/examples/jsm/modifiers/TessellateModifier.js';
@@ -10,7 +10,8 @@ import type { MaterialName } from '../scene/styles.ts';
 
 /** The kinds a piece of one's own can stand in for, when the room works out where it goes. An L-shape counts as its whole rectangle here. */
 export const LIKE: PieceKind[] = ['sofa', 'armchair', 'coffee', 'tv', 'rug', 'lamp', 'table', 'desk', 'bed', 'nightstand', 'dresser', 'bookcase', 'sideboard', 'plant'];
-const SLOTS: Record<string, MaterialName[]> = { fabric: ['fabric', 'fabric2', 'accent', 'throw', 'duvet', 'sheet'], leather: ['ceramic', 'dark', 'white'], wood: ['wood', 'floor'], paint: ['white', 'trim', 'counter', 'dark', 'ceramic', 'paper'], metal: ['metal', 'steel', 'dark'], glow: ['lantern'] };
+const SLOTS: Record<string, MaterialName[]> = { fabric: ['fabric', 'fabric2', 'accent', 'throw', 'duvet', 'sheet'], leather: ['ceramic', 'dark', 'white'], wood: ['wood', 'floor'], paint: ['white', 'trim', 'counter', 'dark', 'ceramic', 'paper'], metal: ['metal', 'steel', 'dark'], glow: ['lantern'], screen: ['screen'] };
+const THEME: Record<string, MaterialName> = { wood: 'wood', fabric: 'fabric2', metal: 'metal' }; // what follows the style, when a color says "theme"
 const MOST = 60, COLORS = 6, FAR = 150; // parts, colors, and inches from the middle: nothing is further out (estimates, from the 15 pieces this was tried on)
 const SOFT = 12, STEP = 10; // with more cushions than this each gets fewer corners, for phones (estimate). Light is stored every 10 inches, as in `box`
 const rad = Math.PI / 180, near = (n: number) => Math.round(n * 100) / 100;
@@ -39,7 +40,7 @@ export function ownOf(v: unknown): Own | null {
   const { name, like, colors, parts } = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>, kind = LIKE.find(k => k === like), said = typeof name === 'string' ? name.replace(/[^\p{L}\p{N} '’-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 30).trim() : '';
   if (!kind || !Array.isArray(parts) || !colors || typeof colors !== 'object') return null;
   const own: Own = { name: said || 'Your piece', like: kind, colors: {}, parts: [] };
-  for (const [id, c] of Object.entries(colors).slice(0, COLORS)) { const [finish, hex] = Array.isArray(c) ? c as unknown[] : []; if (/^[a-z]$/.test(id) && typeof finish === 'string' && Object.hasOwn(SLOTS, finish) && typeof hex === 'string' && /^#[0-9a-f]{6}$/i.test(hex)) own.colors[id] = [finish, hex.toUpperCase()]; }
+  for (const [id, c] of Object.entries(colors).slice(0, COLORS)) { const [finish, hex] = Array.isArray(c) ? c as unknown[] : []; if (/^[a-z]$/.test(id) && typeof finish === 'string' && Object.hasOwn(SLOTS, finish) && (hex === 'theme' ? Object.hasOwn(THEME, finish) : typeof hex === 'string' && /^#[0-9a-f]{6}$/i.test(hex))) own.colors[id] = [finish, hex === 'theme' ? hex : (hex as string).toUpperCase()]; }
   for (const p of (parts as unknown[]).slice(0, MOST)) { const good = Array.isArray(p) && Object.hasOwn(own.colors, String(p[1])) ? part(p) : null; if (good) own.parts.push(good); }
   // flat on every side can't be stretched to a size
   return own.parts.length && size(draw(own)).every(n => n > .01) ? own : null;
@@ -48,8 +49,8 @@ export function ownOf(v: unknown): Own | null {
 // ---- building ----
 /** Which of the room's materials each color uses, and its paint. */
 function materials(own: Own): { of: Map<string, MaterialName>; paints: Paints } {
-  const of = new Map<string, MaterialName>(), paints: Paints = {};
-  for (const [id, [finish, hex]] of Object.entries(own.colors)) { const all = SLOTS[finish]!, m = all.find(n => !(n in paints)) ?? all.at(-1)!; of.set(id, m); paints[m] ??= finish === 'wood' ? grain(hex) : hex; }
+  const of = new Map<string, MaterialName>(), paints: Paints = {}, all = Object.entries(own.colors), theme = all.flatMap(([, [finish, hex]]) => hex === 'theme' ? [THEME[finish]!] : []); // those keep the style's paint, so no other color may use them
+  for (const [id, [finish, hex]] of all) { if (hex === 'theme') { of.set(id, THEME[finish]!); continue; } const slots = SLOTS[finish]!, m = slots.find(n => !(n in paints) && !theme.includes(n)) ?? slots.at(-1)!; of.set(id, m); paints[m] ??= finish === 'wood' ? grain(hex) : hex; }
   return { of, paints };
 }
 export const ownPaints = (own: Own): Paints => materials(own).paints;

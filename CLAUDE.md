@@ -7,7 +7,7 @@ own Claude plan does the AI work. See README.md for setup.
 - `src/plan/`: the plan as numbers, no drawing, so tests run it. `src/scene/`: walls and furniture from their real sizes.
 - `src/light/`: the soft light, measured ahead of time. `src/app/`: the page. `src/shop/`: what fits (`fit.ts`), and what Claude may
   change when someone asks (`ask.ts`). There's no shopping in it anymore.
-- `src/own/`: someone's own furniture, from a picture to a list of parts to a drawn piece. Every value is checked in `parts.ts`.
+- `src/own/`: furniture from a list of parts: someone's own, from a picture, what the chat builds, and the ready setups (`setups.ts`). Every value is checked in `parts.ts`.
 - After changing the plan, furniture or colors, run `npm run bake`. After any change to the page, run `npm run page` last.
 - It has to run well on a phone. Say what a change costs there.
 

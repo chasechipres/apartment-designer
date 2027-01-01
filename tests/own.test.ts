@@ -3,10 +3,12 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { listOf, split, takeBack } from '../src/app/changes.ts';
 import { NoRoom, arrange, coats, fresh, names, pack, read, shown, unpack, write } from '../src/app/mine.ts';
-import { build, ownOf } from '../src/own/parts.ts';
+import { build, ownOf, ownPaints } from '../src/own/parts.ts';
 import { answer, again } from '../src/own/read.ts';
+import { SETUPS } from '../src/own/setups.ts';
 import { check } from '../src/plan/checks.ts';
 import { SHOWN, partsOf } from '../src/scene/home.ts';
+import { tools, type Context } from '../src/shop/ask.ts';
 
 const box = ['box', 'a', [0, 5, 0], [10, 10, 10]], say = (more = {}) => ({ name: 'Blue bench', like: 'sideboard', colors: { a: ['fabric', '#336699'], b: ['wood', '#AA8855'] }, parts: [box, ['bar', 'b', [0, 0, 0], [0, 9, 0], 1]], ...more }), bench = { width: 46, depth: 16, height: 19 };
 const every = [box, ['soft', 'a', [0, 5, 0], [10, 4, 10], [0, 45, 0]], ['pad', 'a', [0, 5, 0], [10, 4, 8]], ['round', 'b', [0, 5, 0], [3, 9, 3], .5], ['ball', 'b', [0, 5, 0], [3, 3, 3]], ['bar', 'b', [0, 0, 0], [0, 9, 0], 1, 2],
@@ -72,4 +74,35 @@ test('on the list of changes it goes by its name, and each step can be taken bac
   assert.equal(one!.name, 'Blue bench'); assert.equal(two!.name, 'Blue bench rebuilt');
   assert.deepEqual(shown(takeBack(c, [one!, two!], two!).mine), shown(b));
   assert.equal(takeBack(b, listOf(b), listOf(b).find(x => x.name === 'Blue bench')!).mine.edits.size, 0);
+});
+
+// ---- setups, and what Claude builds from words ----
+const fits = (m: ReturnType<typeof fresh>) => assert.deepEqual(check(SHOWN.apartment, shown(m).filter(p => p !== null)), []);
+test('every setup is right as written down, and stands at its own size', () => {
+  for (const s of SETUPS) for (const i of s.items) if (i.own) {
+    const own = ownOf(i.own)!, g = build(own, { w: i.width!, d: i.depth!, h: i.height! });
+    assert.equal(own.parts.length, (i.own as { parts: unknown[] }).parts.length, s.name);
+    for (const n of g.children[0]!.scale.toArray()) assert.ok(Math.abs(n - 1) < .05, `${s.name} is stretched by ${n}`);
+  }
+});
+test('the setups fit in the opening room together, and the PC setup takes the desk’s place', () => {
+  const m = fresh(); for (const s of SETUPS) arrange(m, [{ add: s.name }]);
+  const all = names(m); assert.ok(!all.includes('desk')); for (const n of ['pc setup', 'coffee station', 'bar cart', 'armchair 2', 'floor lamp 2', 'side table']) assert.ok(all.includes(n), n);
+  fits(m);
+  const at = (n: string) => shown(m)[names(m).indexOf(n)]!; for (const n of ['floor lamp 2', 'side table']) assert.ok(Math.hypot(at(n).x - at('armchair 2').x, at(n).y - at('armchair 2').y) < 48, `the ${n} is by its chair`);
+});
+test('a setup that finds no room changes nothing, and the desk can be kept', () => {
+  const m = fresh(), was = JSON.stringify(write(m));
+  assert.throws(() => arrange(m, [{ id: 'plant', remove: true }, { add: 'pc setup', width: 170, depth: 170 }])); assert.equal(JSON.stringify(write(m)), was);
+  arrange(m, [{ add: 'PC setup' }], ['desk']); assert.ok(names(m).includes('desk')); fits(m);
+});
+test('a color in the theme follows the style, and no other color takes its material', () => {
+  const own = ownOf(say({ colors: { a: ['wood', '#112233'], b: ['wood', 'theme'], c: ['paint', 'theme'] } }))!;
+  assert.deepEqual(Object.keys(own.colors), ['a', 'b']); assert.deepEqual(Object.keys(ownPaints(own)), ['floor']);
+});
+test('Claude can build what isn’t on the list, and what it gets wrong changes nothing', () => {
+  const m = fresh(), context: Context = {}, run = (v: object) => tools(m, () => {}, context).find(t => t.name === 'build')!.execute({ ...say({ name: 'Fish tank' }), width: 36, depth: 18, height: 52, ...v });
+  assert.match(run({ parts: [box, ['script', 'a']] }), /added fish tank.*1 parts were left out/); assert.deepEqual(context.last, [m.ids.indexOf('own')]); fits(m);
+  run({ name: 'Piano', instead: 'bookcase' }); assert.ok(names(m).includes('piano') && !names(m).includes('bookcase'));
+  const was = JSON.stringify(write(m)); for (const bad of [{ parts: null }, { colors: 'red' }, { width: 1e9 }, { like: 'door' }, { near: 'moon' }]) assert.throws(() => run(bad)); assert.equal(JSON.stringify(write(m)), was);
 });
